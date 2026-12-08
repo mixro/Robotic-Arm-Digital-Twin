@@ -27,7 +27,7 @@ export function StatusBar() {
   const showToast = useUiStore((s) => s.showToast);
 
   const reset = () => {
-    if (command({ type: 'RESET' }).ok) showToast('E-stop cleared. Robot ready.', 'ok');
+    if (command({ type: 'RESET' }).ok) showToast('Reset done. Robot ready.', 'ok');
   };
 
   return (

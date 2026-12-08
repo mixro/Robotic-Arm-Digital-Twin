@@ -1,6 +1,7 @@
 import { Card } from '../../components/ui/Panel';
 import { SINGULARITY_THRESHOLD } from '../../simulation/kinematics/ik';
 import { limitUsage } from '../../simulation/kinematics/limits';
+import { reachUsage } from '../../simulation/kinematics/workspace';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useUiStore } from '../../store/uiStore';
 import { fmt, radToDeg } from '../../utils/units';
@@ -17,15 +18,20 @@ function ControllerCard() {
   const mode = useRobotStore((s) => s.mode);
   const state = useRobotStore((s) => s.state);
   const opening = useThrottledRobot((s) => s.gripper.opening, 10);
+  const target = useThrottledRobot((s) => s.gripper.target, 10);
   const stroke = useRobotStore((s) => s.definition.gripper.strokeMm);
   const payload = useRobotStore((s) => s.payload);
+  const faultCount = useRobotStore((s) => s.faults.length);
+  const derated = useRobotStore((s) => s.derated);
   const gripState = payload
     ? `Holding ${payload.name.toLowerCase()},`
     : opening >= stroke - 0.5
       ? 'Open'
       : opening <= 0.5
         ? 'Closed'
-        : 'Moving';
+        : opening === target
+          ? 'Stopped at'
+          : 'Moving';
   return (
     <Card title="Controller">
       <dl className="kv">
@@ -37,6 +43,11 @@ function ControllerCard() {
         <dd>2-finger gripper</dd>
         <dt>Payload</dt>
         <dd>{payload ? `${payload.massKg.toFixed(2)} kg (${payload.name})` : '0.00 kg'}</dd>
+        <dt>Faults</dt>
+        <dd className={faultCount ? 'warnline' : ''}>
+          {faultCount ? `${faultCount} active` : 'None'}
+          {derated ? ' · derated' : ''}
+        </dd>
         <dt>Gripper</dt>
         <dd>
           {gripState} {opening.toFixed(0)} mm
@@ -83,6 +94,9 @@ function TcpReadout() {
   const orientation = useThrottledRobot((s) => s.tcp.orientation);
   const w = useThrottledRobot((s) => s.manipulability);
   const lastIk = useRobotStore((s) => s.lastIk);
+  const def = useRobotStore((s) => s.definition);
+  const q = useThrottledRobot((s) => s.q, 5);
+  const reach = reachUsage(def, q);
   const nearSingular = w < SINGULARITY_THRESHOLD;
   const quality = Math.min(1, w / 0.05);
   const cells: [string, number][] = [
@@ -112,6 +126,22 @@ function TcpReadout() {
           style={{
             width: `${quality * 100}%`,
             background: nearSingular ? 'var(--red)' : quality < 0.3 ? 'var(--amb)' : 'var(--grn)',
+          }}
+        />
+      </div>
+      <div className="row spread" style={{ marginTop: 10 }}>
+        <span className="lab" title="Wrist centre between the inner (0%) and outer (100%) boundary">
+          Reach used
+        </span>
+        <b className={reach !== null && reach > 0.95 ? 'warnline' : ''}>
+          {reach === null ? '–' : `${Math.round(reach * 100)}%`}
+        </b>
+      </div>
+      <div className="bar" title="Wrist centre position within the working envelope">
+        <i
+          style={{
+            width: `${(reach ?? 0) * 100}%`,
+            background: reach !== null && reach > 0.95 ? 'var(--amb)' : 'var(--blu)',
           }}
         />
       </div>

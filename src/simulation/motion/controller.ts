@@ -39,6 +39,14 @@ import {
   type WorkObjectState,
 } from '../workcell/objects';
 import { planPickAndPlace, type ScenarioStep, type StepStatus } from '../workcell/pickPlace';
+import { checkCollision, describeHit, type CollisionHit } from '../safety/collision';
+import {
+  DERATED_OVERRIDE,
+  FAULTS,
+  type ArmedFault,
+  type Fault,
+  type FaultKind,
+} from '../safety/faults';
 import type { MotionType, ProgramInstruction, ProgramState, Waypoint } from './program';
 import type {
   CartesianAxis,
@@ -135,6 +143,13 @@ export interface ControllerSnapshot {
   /** Part held by the gripper, if any. */
   payload: { name: string; massKg: number } | null;
   scenario: ScenarioSnapshot;
+  /** Active faults and warnings, newest first. */
+  faults: Fault[];
+  /** Injected faults waiting for their trigger condition. */
+  armedFaults: ArmedFault[];
+  collisionChecking: boolean;
+  /** Speed limited by an over-temperature warning. */
+  derated: boolean;
   simTime: number;
   events: ControllerEvent[];
 }
@@ -185,6 +200,12 @@ export class RobotController {
   private objects: WorkObjectState[];
   /** Part the closing gripper is closing on; attached when the fingers reach it. */
   private pendingGrasp: WorkObjectState | null = null;
+  private faults: Fault[] = [];
+  private armedFaults: ArmedFault[] = [];
+  private faultId = 0;
+  private collisionChecking = true;
+  /** Overlap at the previous step, so moving out of a contact is allowed. */
+  private lastContactMm = 0;
   private scenario: ScenarioState = {
     route: '',
     steps: [],
@@ -260,6 +281,10 @@ export class RobotController {
         ? { name: this.heldObject()!.def.name, massKg: this.heldObject()!.def.massKg }
         : null,
       scenario: this.scenarioSnapshot(),
+      faults: this.faults,
+      armedFaults: this.armedFaults,
+      collisionChecking: this.collisionChecking,
+      derated: this.isDerated(),
       simTime: this.simTime,
       events: this.events,
     };
@@ -274,7 +299,7 @@ export class RobotController {
 
   /** Advance the simulation by `dt` seconds. */
   tick(dt: number): void {
-    if (this.state === 'estop' || this.state === 'paused') {
+    if (this.state === 'estop' || this.state === 'paused' || this.state === 'fault') {
       this.qd = this.q.map(() => 0);
       return;
     }
@@ -284,6 +309,7 @@ export class RobotController {
     if (this.jog) this.stepJointJog(dt);
     if (this.cartJog) this.stepCartesianJog(dt);
     if (this.motion) this.stepMotion(dt);
+    if (this.supervise(prev, dt)) return;
 
     if (this.gripper.opening !== this.gripper.target) {
       const step = this.def.gripper.speedMmS * dt;
@@ -329,10 +355,49 @@ export class RobotController {
         this.log('error', 'EMERGENCY STOP: motion halted and active command discarded.');
         return { ok: true };
 
-      case 'RESET':
-        if (this.state !== 'estop') return { ok: false, reason: 'Controller is not in E-stop.' };
+      case 'RESET': {
+        if (this.state !== 'estop' && !this.faults.length)
+          return { ok: false, reason: 'Nothing to reset: no E-stop or active fault.' };
+        const was = this.state;
+        const n = this.faults.length;
+        this.faults = [];
+        this.lastContactMm = 0;
         this.state = 'ready';
-        this.log('info', 'E-stop reset by operator. Controller ready.');
+        if (was === 'estop') this.log('info', 'E-stop reset by operator.');
+        if (n) this.log('info', `${n} fault${n > 1 ? 's' : ''} acknowledged by operator.`);
+        this.log('info', 'Controller ready.');
+        return { ok: true };
+      }
+
+      case 'INJECT_FAULT': {
+        const spec = FAULTS[cmd.kind];
+        if (spec.perJoint && (cmd.joint === undefined || !this.def.joints[cmd.joint]))
+          return { ok: false, reason: 'Choose a joint for this fault.' };
+        const where = spec.perJoint ? ` on ${this.def.joints[cmd.joint!].id}` : '';
+        if (spec.trigger === 'immediate') {
+          this.log('warn', `Fault injected: ${spec.title}${where}.`);
+          this.raiseFault(cmd.kind, 'Injected by the operator for testing.', cmd.joint);
+        } else {
+          this.armedFaults = [
+            ...this.armedFaults,
+            { id: ++this.faultId, kind: cmd.kind, joint: spec.perJoint ? cmd.joint : undefined },
+          ];
+          this.log('warn', `Fault armed: ${spec.title}${where}. ${spec.description}`);
+        }
+        return { ok: true };
+      }
+
+      case 'DISARM_FAULT':
+        this.armedFaults = this.armedFaults.filter((f) => f.id !== cmd.id);
+        return { ok: true };
+
+      case 'SET_COLLISION_CHECK':
+        this.collisionChecking = cmd.enabled;
+        this.lastContactMm = 0;
+        this.log(
+          cmd.enabled ? 'info' : 'warn',
+          `Collision checking ${cmd.enabled ? 'on' : 'OFF: the robot can pass through objects'}.`,
+        );
         return { ok: true };
 
       case 'SET_SPEED':
@@ -356,7 +421,7 @@ export class RobotController {
         ) {
           return { ok: false, reason: 'Stop the robot before changing mode.' };
         }
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         this.mode = cmd.mode;
         this.log('info', `Mode: ${MODE_LABEL[cmd.mode]}`);
         return { ok: true };
@@ -376,7 +441,7 @@ export class RobotController {
         return { ok: true };
 
       case 'STOP':
-        if (this.state === 'estop') return { ok: true };
+        if (this.state === 'estop' || this.state === 'fault') return { ok: true };
         if (this.program.running) this.log('info', 'Program stopped.');
         if (this.scenario.running) this.log('info', 'Pick-and-place sequence stopped.');
         this.haltAll();
@@ -391,7 +456,7 @@ export class RobotController {
         if (denied) return denied;
         const target = [...this.q];
         target[cmd.joint] = cmd.value;
-        const bad = this.checkTarget(target);
+        const bad = this.checkTarget(target) ?? this.checkPath([this.q, target]);
         if (bad) return bad;
         this.q = target;
         this.version++;
@@ -455,7 +520,7 @@ export class RobotController {
       }
 
       case 'MOVE_TO_POSE': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         const denied = this.checkIdle() ?? this.checkProgramIdle();
         if (denied) return denied;
         if (cmd.label)
@@ -465,7 +530,7 @@ export class RobotController {
       }
 
       case 'MOVE_J': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         const denied = this.checkProgramIdle();
         if (denied) return denied;
         if (cmd.label) this.log('info', `Move to ${cmd.label}.`);
@@ -487,7 +552,7 @@ export class RobotController {
         });
 
       case 'GRIPPER': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         if (this.state === 'paused') return { ok: false, reason: 'Controller paused.' };
         const denied = this.checkProgramIdle();
         if (denied) return denied;
@@ -497,7 +562,7 @@ export class RobotController {
 
       // ---- workcell and pick-and-place sequence
       case 'WORKCELL_RESET': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         const denied = this.checkIdle() ?? this.checkProgramIdle();
         if (denied) return denied;
         this.pendingGrasp = null;
@@ -515,7 +580,7 @@ export class RobotController {
 
       case 'SCENARIO_RUN':
       case 'SCENARIO_STEP': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         const single = cmd.type === 'SCENARIO_STEP';
         const allowed: OperatingMode[] = single
           ? ['teach', 'auto', 'simulation']
@@ -628,7 +693,7 @@ export class RobotController {
       }
 
       case 'GO_TO_INSTRUCTION': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         const denied = this.checkIdle() ?? this.checkProgramIdle();
         if (denied) return denied;
         const idx = this.program.instructions.findIndex((x) => x.id === cmd.instructionId);
@@ -640,7 +705,7 @@ export class RobotController {
 
       case 'RUN_PROGRAM':
       case 'STEP_PROGRAM': {
-        if (this.state === 'estop') return ESTOP_REFUSAL;
+        if (this.checkHalted()) return this.checkHalted()!;
         const single = cmd.type === 'STEP_PROGRAM';
         const allowed: OperatingMode[] = single
           ? ['teach', 'auto', 'simulation']
@@ -682,7 +747,7 @@ export class RobotController {
     const j = this.def.joints[joint];
     const next =
       this.q[joint] +
-      direction * degToRad(j.maxVelDegS) * this.speedOverride * JOG_VELOCITY_FRACTION * dt;
+      direction * degToRad(j.maxVelDegS) * this.override() * JOG_VELOCITY_FRACTION * dt;
     const clamped = clampJoint(this.def, joint, next);
     this.q[joint] = clamped;
     if (clamped !== next) {
@@ -780,7 +845,7 @@ export class RobotController {
     const next = displacePose(
       jog.target,
       jog.axis,
-      jog.direction * speed * this.speedOverride * dt,
+      jog.direction * speed * this.override() * dt,
       jog.frame,
     );
     const ik = solveIK(this.def, next, this.q, TRACKING_IK);
@@ -797,7 +862,7 @@ export class RobotController {
       return;
     }
     const tooFast = this.def.joints.findIndex(
-      (j, i) => Math.abs(ik.q[i] - this.q[i]) / dt > degToRad(j.maxVelDegS) * this.speedOverride,
+      (j, i) => Math.abs(ik.q[i] - this.q[i]) / dt > degToRad(j.maxVelDegS) * this.override(),
     );
     if (tooFast >= 0) {
       this.log(
@@ -816,11 +881,15 @@ export class RobotController {
       return { ok: false, reason: 'Controller paused. Resume or stop first.' };
     const bad = this.checkTarget(target);
     if (bad) return bad;
+    const blocked = this.checkPath(
+      Array.from({ length: 41 }, (_, i) => this.q.map((v, j) => v + ((target[j] - v) * i) / 40)),
+    );
+    if (blocked) return blocked;
     this.jog = null;
     this.cartJog = null;
     this.motion = {
       kind: 'joint',
-      plan: planJointMove(this.def, this.q, target, this.speedOverride, this.profileKind),
+      plan: planJointMove(this.def, this.q, target, this.override(), this.profileKind),
     };
     this.motionTime = 0;
     this.state = 'moving';
@@ -830,7 +899,7 @@ export class RobotController {
   private startLinearMove(target: Mat4): CommandResult {
     if (this.state === 'paused')
       return { ok: false, reason: 'Controller paused. Resume or stop first.' };
-    const plan = planLinearMove(this.def, this.q, target, this.speedOverride, this.profileKind);
+    const plan = planLinearMove(this.def, this.q, target, this.override(), this.profileKind);
     if (!plan.ok) {
       this.lastIk = {
         ok: false,
@@ -841,6 +910,8 @@ export class RobotController {
       };
       return { ok: false, reason: plan.reason };
     }
+    const blocked = this.checkPath(plan.plan.checkpoints);
+    if (blocked) return blocked;
     this.jog = null;
     this.cartJog = null;
     this.motion = { kind: 'linear', plan: plan.plan };
@@ -872,7 +943,7 @@ export class RobotController {
   }
 
   private checkJogAllowed(): CommandResult | null {
-    if (this.state === 'estop') return ESTOP_REFUSAL;
+    if (this.checkHalted()) return this.checkHalted()!;
     if (this.state === 'paused')
       return { ok: false, reason: 'Controller paused. Resume or stop first.' };
     if (this.mode !== 'manual' && this.mode !== 'teach') {
@@ -891,6 +962,128 @@ export class RobotController {
     if (this.scenario.running)
       return { ok: false, reason: 'The pick-and-place sequence is running. Stop it first.' };
     return null;
+  }
+
+  // ---------------------------------------------------------------- safety
+
+  private override(): number {
+    return this.isDerated() ? Math.min(this.speedOverride, DERATED_OVERRIDE) : this.speedOverride;
+  }
+
+  private isDerated(): boolean {
+    return this.faults.some((f) => f.kind === 'overtemp');
+  }
+
+  private checkHalted(): CommandResult | null {
+    if (this.state === 'estop') return ESTOP_REFUSAL;
+    if (this.state === 'fault')
+      return { ok: false, reason: `Fault active (${this.faults[0]?.code}). Press Reset first.` };
+    return null;
+  }
+
+  private collisionAt(q: number[]): CollisionHit | null {
+    const held = this.heldObject();
+    return checkCollision(
+      this.def,
+      this.workcell,
+      q,
+      held ? { name: held.def.name, sizeMm: held.def.sizeMm, grasp: held.grasp! } : null,
+    );
+  }
+
+  /** Refuse a move whose path (joint configurations) would collide deeper than now. */
+  private checkPath(path: number[][]): CommandResult | null {
+    if (!this.collisionChecking || path.length < 2) return null;
+    const start = this.collisionAt(path[0])?.depthMm ?? 0;
+    for (let i = 1; i < path.length; i++) {
+      const hit = this.collisionAt(path[i]);
+      if (hit && hit.depthMm > start + 0.01) {
+        const pct = Math.round((i / (path.length - 1)) * 100);
+        const reason = `Path blocked at ${pct}%: ${describeHit(hit)}.`;
+        this.lastIk = {
+          ok: false,
+          message: reason,
+          iterations: 0,
+          positionErrorMm: NaN,
+          orientationErrorDeg: NaN,
+        };
+        return { ok: false, reason };
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Runs after each motion step: collision checking and armed faults. Returns true if a fault
+   * stopped the robot (the step is then undone, so the robot stays where it was clear).
+   */
+  private supervise(prev: number[], dt: number): boolean {
+    const moved = this.q.some((v, i) => v !== prev[i]);
+    if (!moved) return false;
+    if (this.collisionChecking) {
+      const hit = this.collisionAt(this.q);
+      const depth = hit?.depthMm ?? 0;
+      if (hit && depth > this.lastContactMm + 0.01) {
+        this.q = prev;
+        this.raiseFault('collision', `${hit.a} hit ${hit.b}.`);
+        return true;
+      }
+      this.lastContactMm = depth;
+    }
+    for (const armed of this.armedFaults) {
+      const fire =
+        armed.kind === 'following-error'
+          ? Math.abs(this.q[armed.joint!] - prev[armed.joint!]) / dt > degToRad(1)
+          : armed.kind === 'part-slip'
+            ? this.heldObject() !== undefined
+            : false;
+      if (!fire) continue;
+      this.armedFaults = this.armedFaults.filter((f) => f !== armed);
+      if (armed.kind === 'part-slip') {
+        const part = this.heldObject()!;
+        this.raiseFault('part-slip', `${part.def.name} slipped out of the fingers.`);
+        this.releaseHeld();
+      } else {
+        const j = this.def.joints[armed.joint!];
+        this.raiseFault(
+          'following-error',
+          `${j.id} could not follow its setpoint while moving.`,
+          armed.joint,
+        );
+      }
+      return true;
+    }
+    return false;
+  }
+
+  private raiseFault(kind: FaultKind, detail: string, joint?: number): void {
+    const spec = FAULTS[kind];
+    const where = joint !== undefined ? `${this.def.joints[joint].id}: ` : '';
+    const fault: Fault = {
+      id: ++this.faultId,
+      kind,
+      code: spec.code,
+      severity: spec.severity,
+      title: spec.title,
+      detail: where + detail,
+      remedy: spec.remedy,
+      time: this.simTime,
+      joint,
+    };
+    this.faults = [fault, ...this.faults];
+    this.version++;
+    if (spec.severity === 'warning') {
+      this.log('warn', `${spec.code} ${spec.title}. ${fault.detail} ${spec.remedy}`);
+      return;
+    }
+    const inScenario = this.scenario.running;
+    this.haltAll();
+    this.gripper.target = this.gripper.opening;
+    this.pendingGrasp = null;
+    this.qd = this.q.map(() => 0);
+    this.state = 'fault';
+    this.log('error', `${spec.code} ${spec.title}. ${fault.detail} Robot stopped.`);
+    if (inScenario) this.failScenario(`${spec.code} ${spec.title}`);
   }
 
   // ---------------------------------------------------------------- workcell

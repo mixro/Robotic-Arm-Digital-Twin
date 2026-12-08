@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { PartId } from '../types/robot';
 
 export type CameraPreset = 'iso' | 'front' | 'side' | 'top';
-export type JobTab = 'program' | 'pick-place';
+export type JobTab = 'program' | 'pick-place' | 'graphs' | 'faults';
 export type PanelId = 'left' | 'right' | 'bottom';
 export type PanelVisibility = Record<PanelId, boolean>;
 
@@ -39,6 +39,7 @@ interface UiStore {
   showTrace: boolean;
   showFrames: boolean;
   showPath: boolean;
+  showWorkspace: boolean;
   camera: { preset: CameraPreset; nonce: number };
   toast: Toast | null;
   jobTab: JobTab;
@@ -53,6 +54,7 @@ interface UiStore {
   toggleTrace: () => void;
   toggleFrames: () => void;
   togglePath: () => void;
+  toggleWorkspace: () => void;
   setCamera: (preset: CameraPreset) => void;
   showToast: (message: string, kind?: Toast['kind']) => void;
 }
@@ -65,6 +67,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   showTrace: true,
   showFrames: false,
   showPath: true,
+  showWorkspace: false,
   camera: { preset: 'iso', nonce: 0 },
   toast: null,
   jobTab: 'pick-place',
@@ -88,6 +91,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   toggleTrace: () => set((s) => ({ showTrace: !s.showTrace })),
   toggleFrames: () => set((s) => ({ showFrames: !s.showFrames })),
   togglePath: () => set((s) => ({ showPath: !s.showPath })),
+  toggleWorkspace: () => set((s) => ({ showWorkspace: !s.showWorkspace })),
   setCamera: (preset) => set((s) => ({ camera: { preset, nonce: s.camera.nonce + 1 } })),
   showToast: (message, kind = 'error') => set({ toast: { id: ++toastId, message, kind } }),
 }));

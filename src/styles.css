@@ -835,6 +835,10 @@ main.hide-right {
 main.hide-bottom {
   --bottom-h: 0px;
 }
+/* The graphs need more height than the job tables. */
+main.tall-bottom {
+  --bottom-h: 380px;
+}
 main.hide-left #ctrl,
 main.hide-right #mon,
 main.hide-bottom #scen {
@@ -868,4 +872,195 @@ main.hide-bottom #scen {
 .paneltools .btn.on {
   border-color: var(--or);
   color: var(--ink);
+}
+
+/* ---- Milestone 5: faults, graphs */
+.pill.fault {
+  border-color: var(--red);
+  color: #ffb3b5;
+}
+.pill.fault i {
+  background: var(--red);
+}
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+}
+.faults,
+.graphs {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fault-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 16px;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.fault-cols > div {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fault-list {
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  margin-top: 6px;
+}
+.fault {
+  border: 1px solid var(--ln);
+  border-left: 3px solid var(--red);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+  display: grid;
+  gap: 2px;
+}
+.fault.warning {
+  border-left-color: var(--amb);
+}
+.fault .code {
+  font-family: ui-monospace, monospace;
+  color: var(--q);
+}
+.check {
+  gap: 8px;
+  font-size: 13px;
+  margin-top: 6px;
+}
+.armed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--ln);
+  background: var(--pn2);
+  color: var(--q);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip.on {
+  color: var(--ink);
+  border-color: #3a424c;
+}
+.chip i,
+.sw {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.chip:not(.on) i {
+  opacity: 0.3;
+}
+.chip .x {
+  border: 0;
+  background: none;
+  color: var(--q);
+  cursor: pointer;
+  padding: 0;
+}
+.mini.on {
+  border-color: var(--or);
+}
+.graph-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+}
+.graph-plot {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+}
+.graph-plot canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  cursor: crosshair;
+}
+.graph-tip {
+  position: absolute;
+  top: 6px;
+  min-width: 130px;
+  background: rgba(15, 18, 21, 0.94);
+  border: 1px solid var(--ln);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  pointer-events: none;
+  display: grid;
+  gap: 2px;
+}
+.graph-tip div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-tip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.graph-tip span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.peaks {
+  font-size: 12px;
+  align-self: start;
+}
+.peaks th,
+.peaks td:first-child {
+  text-align: left;
+}
+.graph-hint {
+  font-size: 12px;
+  color: var(--q);
+}
+.peaks td {
+  font-variant-numeric: tabular-nums;
+  padding: 2px 6px;
+}
+.peaks .sw {
+  margin-right: 6px;
+}
+.fault-banner {
+  position: absolute;
+  left: 50%;
+  top: 92px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  background: #2a1416;
+  border: 1px solid var(--red);
+  color: #ffd0d2;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
 }

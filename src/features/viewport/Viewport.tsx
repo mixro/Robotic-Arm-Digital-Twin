@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { useRobotStore } from '../../store/robotStore';
 import { useUiStore, type CameraPreset, type PanelId } from '../../store/uiStore';
 import { RobotScene } from '../../three/RobotScene';
+import { FaultBanner } from '../faults/FaultsPanel';
 
 const PRESETS: { id: CameraPreset; label: string }[] = [
   { id: 'iso', label: 'Iso' },
@@ -80,8 +81,17 @@ function PanelToggles() {
 
 export function Viewport() {
   const def = useRobotStore((s) => s.definition);
-  const { showTrace, showFrames, showPath, toggleTrace, toggleFrames, togglePath, setCamera } =
-    useUiStore();
+  const {
+    showTrace,
+    showFrames,
+    showPath,
+    showWorkspace,
+    toggleTrace,
+    toggleFrames,
+    togglePath,
+    toggleWorkspace,
+    setCamera,
+  } = useUiStore();
   return (
     <section id="view" aria-label="3D simulation viewport">
       <Suspense fallback={<p className="hud">Loading 3D scene…</p>}>
@@ -119,8 +129,17 @@ export function Viewport() {
           >
             Frames
           </button>
+          <button
+            className={`btn${showWorkspace ? ' on' : ''}`}
+            aria-pressed={showWorkspace}
+            title="Wrist-centre working envelope"
+            onClick={toggleWorkspace}
+          >
+            Workspace
+          </button>
         </div>
       </div>
+      <FaultBanner />
       <Toast />
     </section>
   );

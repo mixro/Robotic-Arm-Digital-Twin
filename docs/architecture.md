@@ -97,4 +97,32 @@ treating the model as accurate.
   the motion ends, a gripper step when the fingers arrive, and a grip step fails if nothing was
   gripped. Run, Step, Pause, Resume, Stop and E-stop follow the same rules as programs, and a
   program and the sequence never run at the same time.
-- Collision checking between the arm, the part and the stands is not modelled yet (Milestone 5).
+
+## Safety: collisions and faults (Milestone 5)
+
+- `safety/collision.ts` covers each link's collision capsules and boxes with spheres (in the
+  link frame, cached per robot). A check places them with FK and tests them against the floor
+  (z = 0), each station's box, the held part (rigid with the tool) and the robot's own links
+  at least three joints apart. Overlap under 0.5 mm counts as touching, so a part can be set
+  down on a stand.
+- Before a move starts the controller checks its path: 41 joint-space samples for PTP, the LIN
+  plan's IK checkpoints for LIN. During motion every 1 ms step is checked; a step that would
+  overlap deeper than the step before is undone and raises E-101. Because only a deeper overlap
+  faults, the robot can always be jogged out of a contact after Reset.
+- `safety/faults.ts` is the fault catalogue (code, severity, title, remedy, trigger). Faults
+  latch the Fault state: motion, program and sequence are stopped and every motion command is
+  refused with the code until Reset. Stop does not clear a fault. Warnings (W-310) leave the
+  robot running but cap the effective speed override at 25%.
+- Injected faults with a trigger wait in an armed list and fire inside the same supervision
+  step as collision checking: following error when the joint's speed exceeds 1°/s, part slip
+  while a part is held and the robot moves.
+
+## Workspace and graphs (Milestone 5)
+
+- `kinematics/workspace.ts` sweeps J2 and J3 through their limits (1° steps, about 66,000 FK
+  evaluations, computed once and cached) and traces the wrist-centre boundary in 2° polar bins
+  around the J2 axis. The envelope is a ring (outer and inner outline) for this arm. Reach used
+  is the wrist centre's position between the inner and outer boundary in its bin.
+- `store/motionHistory.ts` records q, q̇ and q̈ (differenced) once per rendered frame for the
+  last 10 s of simulated time, outside React state. The graph redraws a canvas from it at
+  15 Hz, so recording never re-renders panels.

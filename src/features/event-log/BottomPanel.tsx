@@ -1,17 +1,22 @@
 import { useRobotStore } from '../../store/robotStore';
 import { useUiStore, type JobTab } from '../../store/uiStore';
+import { FaultsPanel } from '../faults/FaultsPanel';
+import { MotionGraphs } from '../graphs/MotionGraphs';
 import { ProgramPanel } from '../program/ProgramPanel';
 import { ScenarioPanel } from '../workcell/ScenarioPanel';
 
 const TABS: { id: JobTab; label: string }[] = [
   { id: 'pick-place', label: 'Pick & place' },
   { id: 'program', label: 'Program' },
+  { id: 'graphs', label: 'Graphs' },
+  { id: 'faults', label: 'Faults' },
 ];
 
 export function BottomPanel() {
   const events = useRobotStore((s) => s.events);
   const tab = useUiStore((s) => s.jobTab);
   const setTab = useUiStore((s) => s.setJobTab);
+  const faultCount = useRobotStore((s) => s.faults.length);
   return (
     <section className="panel" id="scen">
       <section className="jobs">
@@ -25,10 +30,14 @@ export function BottomPanel() {
               onClick={() => setTab(t.id)}
             >
               {t.label}
+              {t.id === 'faults' && faultCount > 0 && <span className="badge">{faultCount}</span>}
             </button>
           ))}
         </div>
-        {tab === 'program' ? <ProgramPanel /> : <ScenarioPanel />}
+        {tab === 'program' && <ProgramPanel />}
+        {tab === 'pick-place' && <ScenarioPanel />}
+        {tab === 'graphs' && <MotionGraphs />}
+        {tab === 'faults' && <FaultsPanel />}
       </section>
       <section className="logwrap">
         <h2>Event log</h2>

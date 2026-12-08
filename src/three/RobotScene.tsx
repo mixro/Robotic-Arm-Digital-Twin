@@ -8,6 +8,7 @@ import { Workcell } from './Workcell';
 import { PlannedPath } from './overlays/PlannedPath';
 import { TcpTrace } from './overlays/TcpTrace';
 import { WaypointMarkers } from './overlays/WaypointMarkers';
+import { WorkspaceEnvelope } from './overlays/WorkspaceEnvelope';
 import { WorldAxes } from './overlays/WorldAxes';
 
 /** Advances the simulation once per rendered frame (fixed 1 ms steps inside). */
@@ -65,6 +66,7 @@ export function RobotScene() {
         <TcpTrace />
         <PlannedPath />
         <WaypointMarkers />
+        <WorkspaceEnvelope />
       </group>
       <OrbitControls makeDefault target={CAMERA_TARGET} enableDamping />
       <CameraRig />

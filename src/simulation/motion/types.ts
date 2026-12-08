@@ -1,4 +1,5 @@
 import type { ProfileKind } from '../trajectory/profiles';
+import type { InjectableFault } from '../safety/faults';
 import type { MotionType } from './program';
 
 export type OperatingMode = 'manual' | 'teach' | 'auto' | 'simulation';
@@ -51,6 +52,10 @@ export type RobotCommand =
   | { type: 'WORKCELL_RESET' }
   | { type: 'SCENARIO_RUN' }
   | { type: 'SCENARIO_STEP' }
+  /** Simulate a fault for testing (joint index for per-joint faults). */
+  | { type: 'INJECT_FAULT'; kind: InjectableFault; joint?: number }
+  | { type: 'DISARM_FAULT'; id: number }
+  | { type: 'SET_COLLISION_CHECK'; enabled: boolean }
   | { type: 'SET_SPEED'; value: number }
   | { type: 'SET_MODE'; mode: OperatingMode }
   | { type: 'PAUSE' }

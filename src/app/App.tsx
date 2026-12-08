@@ -8,10 +8,12 @@ import { useUiStore } from '../store/uiStore';
 /** Engineering workstation: status bar, controls, 3D viewport, monitor and scenario/log panel. */
 export function App() {
   const panels = useUiStore((s) => s.panels);
+  const tallBottom = useUiStore((s) => s.jobTab === 'graphs');
   const hidden = [
     !panels.left && 'hide-left',
     !panels.right && 'hide-right',
     !panels.bottom && 'hide-bottom',
+    panels.bottom && tallBottom && 'tall-bottom',
   ]
     .filter(Boolean)
     .join(' ');

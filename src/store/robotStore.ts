@@ -8,6 +8,7 @@ import { geometricJacobian, manipulability } from '../simulation/kinematics/jaco
 import { RobotController, type ControllerSnapshot } from '../simulation/motion/controller';
 import type { CommandResult, RobotCommand } from '../simulation/motion/types';
 import type { RobotDefinition } from '../types/robot';
+import { recordSample } from './motionHistory';
 
 export interface RobotStore extends ControllerSnapshot {
   definition: RobotDefinition;
@@ -32,7 +33,7 @@ const derive = () => {
   };
 };
 
-export const useRobotStore = create<RobotStore>()((set) => ({
+export const useRobotStore = create<RobotStore>()((set, get) => ({
   definition: illustrativeArm,
   ...derive(),
   dispatch: (cmd) => {
@@ -43,7 +44,11 @@ export const useRobotStore = create<RobotStore>()((set) => ({
   advance: (realDt) => {
     const before = controller.revision;
     clock.advance(Math.min(realDt, 0.1), (dt) => controller.tick(dt));
-    if (controller.revision !== before) set(derive());
+    if (controller.revision !== before) {
+      set(derive());
+      const s = get();
+      recordSample(s.simTime, s.q, s.qd);
+    }
   },
 }));
 

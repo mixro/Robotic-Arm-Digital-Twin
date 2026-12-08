@@ -1,0 +1,190 @@
+import type { CollisionShape, RobotDefinition, Vec3 } from '../../types/robot';
+import type { WorkcellDefinition } from '../../types/workcell';
+import { identity, multiply, type Mat4 } from '../../utils/math';
+import { forwardKinematics } from '../kinematics/fk';
+
+/**
+ * Collision checking with sphere-covered shapes.
+ *
+ * Every link's collision capsules and boxes are covered by a handful of spheres in the link
+ * frame. A check places the spheres with forward kinematics and tests them against the floor,
+ * the workcell stations (axis-aligned boxes), the held part, and the robot's own links that are
+ * at least three joints apart (closer links touch by design at their joints). Sphere tests are
+ * cheap enough to run on every 1 ms step and when planning a move.
+ */
+
+export interface Sphere {
+  c: Vec3;
+  r: number;
+}
+
+interface LinkSpheres {
+  name: string;
+  /** Joint frame index, -1 for the base. */
+  frame: number;
+  spheres: Sphere[];
+}
+
+export interface CollisionHit {
+  /** What collided, e.g. "Forearm · J4". */
+  a: string;
+  /** What it hit, e.g. "Stand A", "the floor". */
+  b: string;
+  depthMm: number;
+}
+
+export interface HeldPart {
+  name: string;
+  sizeMm: number;
+  /** Part pose relative to the TCP. */
+  grasp: Mat4;
+}
+
+/** Penetration below this is treated as touching, not colliding (e.g. a part set on a stand). */
+export const CONTACT_TOLERANCE_MM = 0.5;
+
+const AXIS_INDEX = { x: 0, y: 1, z: 2 } as const;
+
+/** Spheres covering one collision shape, in the shape's link frame. */
+export function coverShape(shape: CollisionShape): Sphere[] {
+  const p = shape.position ?? [0, 0, 0];
+  if (shape.shape === 'capsule') {
+    const r = shape.size[0];
+    const len = shape.size[2];
+    const ax = AXIS_INDEX[shape.axis ?? 'z'];
+    const n = Math.max(1, Math.ceil(len / r) + 1);
+    return Array.from({ length: n }, (_, i) => {
+      const c: Vec3 = [...p];
+      c[ax] += n === 1 ? 0 : -len / 2 + (len * i) / (n - 1);
+      return { c, r };
+    });
+  }
+  // Box: spheres of radius half the smallest edge, on a grid across the two larger edges.
+  const dims = [0, 1, 2].sort((a, b) => shape.size[a] - shape.size[b]);
+  const r = shape.size[dims[0]] / 2;
+  const steps = (d: number) => {
+    const span = shape.size[d] - 2 * r;
+    const n = Math.max(1, Math.ceil(span / r) + 1);
+    return Array.from({ length: n }, (_, i) => (n === 1 ? 0 : -span / 2 + (span * i) / (n - 1)));
+  };
+  const out: Sphere[] = [];
+  for (const u of steps(dims[1])) {
+    for (const v of steps(dims[2])) {
+      const c: Vec3 = [...p];
+      c[dims[1]] += u;
+      c[dims[2]] += v;
+      out.push({ c, r });
+    }
+  }
+  return out;
+}
+
+const cache = new WeakMap<RobotDefinition, LinkSpheres[]>();
+
+export function linkSpheres(def: RobotDefinition): LinkSpheres[] {
+  let v = cache.get(def);
+  if (!v) {
+    v = def.links.map((l) => ({
+      name: l.name,
+      frame: l.attachedTo,
+      spheres: l.collision.flatMap(coverShape),
+    }));
+    cache.set(def, v);
+  }
+  return v;
+}
+
+const place = (m: Mat4, c: Vec3): Vec3 => [
+  m[0] * c[0] + m[1] * c[1] + m[2] * c[2] + m[3],
+  m[4] * c[0] + m[5] * c[1] + m[6] * c[2] + m[7],
+  m[8] * c[0] + m[9] * c[1] + m[10] * c[2] + m[11],
+];
+
+function sphereBoxDepth(s: Sphere, min: Vec3, max: Vec3): number {
+  let d2 = 0;
+  for (let k = 0; k < 3; k++) {
+    const v = Math.max(min[k], Math.min(s.c[k], max[k]));
+    d2 += (s.c[k] - v) ** 2;
+  }
+  return s.r - Math.sqrt(d2);
+}
+
+const sphereSphereDepth = (a: Sphere, b: Sphere) =>
+  a.r + b.r - Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]);
+
+interface Body {
+  name: string;
+  frame: number;
+  spheres: Sphere[];
+  /** The base stands on the floor. */
+  grounded: boolean;
+}
+
+/**
+ * Check a joint configuration. Returns the deepest collision, or null if the robot is clear.
+ * `held` adds the part in the gripper, which then also must not hit the cell or the robot base.
+ */
+export function checkCollision(
+  def: RobotDefinition,
+  cell: WorkcellDefinition,
+  q: number[],
+  held: HeldPart | null = null,
+): CollisionHit | null {
+  const fk = forwardKinematics(def, q);
+  const frameOf = (i: number) => (i < 0 ? identity() : fk.jointFrames[i]);
+  const bodies: Body[] = linkSpheres(def).map((l) => {
+    const m = frameOf(l.frame);
+    return {
+      name: l.name,
+      frame: l.frame,
+      spheres: l.spheres.map((s) => ({ c: place(m, s.c), r: s.r })),
+      grounded: l.frame < 0,
+    };
+  });
+  if (held) {
+    const m = multiply(fk.tcp, held.grasp);
+    const s = held.sizeMm;
+    bodies.push({
+      name: held.name,
+      // Rigid with the tool: compare with links as if it were part of J6.
+      frame: def.joints.length - 1,
+      spheres: coverShape({ shape: 'box', size: [s, s, s] }).map((sp) => ({
+        c: place(m, sp.c),
+        r: sp.r,
+      })),
+      grounded: false,
+    });
+  }
+
+  let worst: CollisionHit | null = null;
+  const consider = (a: string, b: string, depth: number) => {
+    if (depth > CONTACT_TOLERANCE_MM && (!worst || depth > worst.depthMm))
+      worst = { a, b, depthMm: depth };
+  };
+
+  for (const body of bodies) {
+    if (body.grounded) continue;
+    for (const s of body.spheres) {
+      consider(body.name, 'the floor', s.r - s.c[2]);
+      for (const st of cell.stations) {
+        const [w, d, h] = st.size;
+        const min: Vec3 = [st.center[0] - w / 2, st.center[1] - d / 2, 0];
+        const max: Vec3 = [st.center[0] + w / 2, st.center[1] + d / 2, h];
+        consider(body.name, st.name, sphereBoxDepth(s, min, max));
+      }
+    }
+  }
+  for (let i = 0; i < bodies.length; i++) {
+    for (let j = i + 1; j < bodies.length; j++) {
+      const a = bodies[i];
+      const b = bodies[j];
+      if (Math.abs(a.frame - b.frame) < 3) continue;
+      for (const sa of a.spheres)
+        for (const sb of b.spheres) consider(a.name, b.name, sphereSphereDepth(sa, sb));
+    }
+  }
+  return worst;
+}
+
+export const describeHit = (h: CollisionHit) =>
+  `${h.a} would hit ${h.b} (${h.depthMm.toFixed(1)} mm overlap)`;

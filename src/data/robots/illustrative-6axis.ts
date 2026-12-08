@@ -247,7 +247,7 @@ export const illustrativeArm: RobotDefinition = {
           material: 'graphite',
         },
       ],
-      collision: [{ shape: 'capsule', size: [45, 45, 320], position: [200, 0, 0] }],
+      collision: [{ shape: 'capsule', size: [45, 45, 320], position: [200, 0, 0], axis: 'x' }],
     },
     {
       id: 'j5',
@@ -271,7 +271,7 @@ export const illustrativeArm: RobotDefinition = {
           material: 'orange',
         },
       ],
-      collision: [{ shape: 'capsule', size: [35, 35, 70], position: [30, 0, 0] }],
+      collision: [{ shape: 'capsule', size: [35, 35, 70], position: [30, 0, 0], axis: 'x' }],
     },
     {
       id: 'j6',
@@ -288,7 +288,7 @@ export const illustrativeArm: RobotDefinition = {
           material: 'steel',
         },
       ],
-      collision: [{ shape: 'capsule', size: [31, 31, 12], position: [6, 0, 0] }],
+      collision: [{ shape: 'capsule', size: [31, 31, 12], position: [6, 0, 0], axis: 'x' }],
     },
     {
       id: 'gripper',

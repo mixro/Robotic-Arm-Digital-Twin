@@ -32,11 +32,14 @@ export type VisualPrimitive =
       material: MaterialKey;
     };
 
-/** Simplified collision shape, used from Milestone 5. */
+/** Simplified collision shape, covered by spheres for collision checking. */
 export interface CollisionShape {
   shape: 'capsule' | 'box';
+  /** Capsule: [radius, radius, segment length]. Box: [x, y, z] edge lengths. mm. */
   size: Vec3;
   position?: Vec3;
+  /** Capsule axis in the link frame (default z). */
+  axis?: JointAxis;
 }
 
 export interface JointDefinition {

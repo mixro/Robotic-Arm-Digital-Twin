@@ -14,7 +14,7 @@ with Vite, React, TypeScript, Three.js (React Three Fiber) and Zustand.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # kinematics, trajectory, controller and pick-and-place tests
+npm test           # kinematics, trajectory, controller, pick-and-place and safety tests
 npm run build      # type-check and production build
 npm run lint
 ```
@@ -22,6 +22,23 @@ npm run lint
 Requires Node 20 or newer.
 
 ## What works now
+
+### Milestone 5: safety, faults, workspace and motion graphs
+
+- Collision checking: every link, the gripper and a held part are covered by spheres and tested
+  against the floor, the stands and the robot's own links. Planned PTP and LIN paths are
+  checked before they start ("Path blocked at 45%: Two-finger gripper would hit Stand A"),
+  and live motion (jogging included) stops with fault E-101 just before contact. Moving out of
+  a contact is allowed; checking can be switched off in the Faults tab
+- Fault state with codes, details and remedies, a red banner over the 3D view, and Reset to
+  acknowledge. Faults can be injected for testing: E-210 encoder loss (immediate), E-220
+  following error (when the joint next moves), W-310 motor over-temperature (warning, speed
+  derated to 25%), E-410 part slip (while carrying). A fault during pick-and-place stops the
+  sequence at that step
+- Workspace view: the wrist-centre working envelope in the arm's plane (turns with J1) and the
+  reach arc over J1's range; the monitor shows how much of the reach is in use
+- Motion graphs: joint position, velocity or acceleration over the last 10 s, per-joint
+  toggles, limit lines for a single joint, hover readout, freeze, and peak use against limits
 
 ### Workspace layout
 
@@ -89,10 +106,11 @@ src/
   data/robots/          RobotDefinition: joints, limits, link visuals, poses
   data/workcells/       WorkcellDefinition: stations and parts
   simulation/           pure TypeScript engine (no React, no Three.js)
-    kinematics/         forward and inverse kinematics, Jacobian, joint limits
+    kinematics/         forward and inverse kinematics, Jacobian, limits, workspace
     trajectory/         S-curve and trapezoid profiles, joint (PTP) and linear (LIN) moves
     motion/             commands, operating-state machine, teach points and programs
     workcell/           parts, grasp/release, pick-and-place sequence planning
+    safety/             sphere-based collision checking, fault catalogue
     clock/              fixed-step (1 ms) simulation clock
   store/                Zustand stores (robot state, UI state)
   three/                scene, robot model, gripper, overlays
@@ -108,8 +126,8 @@ tests/                  Vitest unit tests
 | M2 | Inverse kinematics, Cartesian jog, move to pose | Done |
 | M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Done |
 | M4 | Pick-and-place workcell, object attachment, sequences | Done |
-| M5 | Fault injection, collision checking, workspace view, motion graphs | Next |
-| M6 | Multiple robots in a shared cell | Planned |
+| M5 | Fault injection, collision checking, workspace view, motion graphs | Done |
+| M6 | Multiple robots in a shared cell | Next |
 
 The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model
 can replace `links[].visuals` later without changing the kinematics or the controller.
