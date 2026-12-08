@@ -6,7 +6,7 @@ import { ProgramPanel } from '../program/ProgramPanel';
 import { ScenarioPanel } from '../workcell/ScenarioPanel';
 
 const TABS: { id: JobTab; label: string }[] = [
-  { id: 'pick-place', label: 'Pick & place' },
+  { id: 'pick-place', label: 'Scenario' },
   { id: 'program', label: 'Program' },
   { id: 'graphs', label: 'Graphs' },
   { id: 'faults', label: 'Faults' },

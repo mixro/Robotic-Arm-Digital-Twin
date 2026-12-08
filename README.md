@@ -23,11 +23,26 @@ Requires Node 20 or newer.
 
 ## What works now
 
+### v0.7: conveyors, production lines and a program library
+
+- **Cell menu in the top bar**: choose the number of arms and the scenario:
+  1 arm · Pick and place, 1 arm · Conveyor sorting, 2 arms · Handover, 3 arms · Conveyor line
+- **Conveyor sorting (1 arm)**: a feeder puts parts on an infeed belt (blue good, red reject).
+  Robot A picks each part at the end stop, stacks good parts on a 3 x 2 x 2 pallet and drops
+  rejects in a bin. Full pallets are swapped and the bin is emptied automatically
+- **Conveyor line (3 arms)**: Robot A sorts off the infeed onto a transfer belt, Robot C
+  inspects every part at a gate (camera dwell, then the gate opens, green mark on the part),
+  Robot B palletizes at the end of the line
+- Line panel (Scenario tab): start/stop, counters (fed, good, rejected, inspected, pallets,
+  parts per minute), pallet and bin fill, and each robot's role and current task
+- Parts stack on each other when released; belts stop with Stop and E-stop
+- Program library in the Program tab: Rectangle, Weld seam (weave), Glue bead (circle),
+  Inspection sweep
+
 ### Milestone 6: multi-robot cell
 
 - The app opens on the two-robot handover cell: Robot B stands 1100 mm away facing Robot A.
-  Switch between **One robot** and **Two robots** at the top right of the 3D view (or with
-  the cell picker in the Pick & place tab). The status bar shows the version (v0.6.1)
+  Switch cells with the **Cell** menu in the top bar. The status bar shows the version
 - Handover job: Robot A brings the cube from Stand A to the shared handover table, Robot B
   takes it on to Stand B; the next cycle goes back the other way. Run one cycle or run
   continuously. Both robots' sequences are shown side by side

@@ -1129,11 +1129,104 @@ main.hide-bottom #scen {
   background: var(--red);
 }
 
-.cellswitch {
-  background: rgba(23, 27, 32, 0.85);
+.cellmenu {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--q);
+  font-size: 13px;
 }
-.cellswitch button.on {
-  background: var(--or);
-  color: #1a0d03;
+.cellmenu select {
+  border-color: var(--or);
+  color: var(--ink);
   font-weight: 600;
+  min-width: 200px;
+}
+
+/* ---- Conveyor line */
+.line-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 10px 16px;
+}
+.line-grid .prog-table {
+  grid-column: 1 / -1;
+}
+.line-stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px 10px;
+  align-content: start;
+}
+.line-stats div {
+  border-bottom: 1px solid var(--ln);
+  padding: 0 0 3px;
+}
+.line-stats dt {
+  color: var(--q);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.line-stats dd {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.line-fill {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.fill-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(40px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.fill-row > span:first-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fill-row b {
+  font-weight: 500;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--pn2);
+  border: 1px solid var(--ln);
+  overflow: hidden;
+}
+.meter i {
+  display: block;
+  height: 100%;
+  background: #338ced;
+  border-radius: 0 4px 4px 0;
+  transition: width 0.3s;
+}
+.meter.bin i {
+  background: #e76624;
+}
+.belt {
+  color: var(--q);
+  font-size: 12px;
+}
+.belt.on {
+  color: #8fd18a;
+}
+.line-grid .prog-table td.detail {
+  white-space: normal;
+}
+.cellmenu {
+  flex: 0 0 auto;
 }

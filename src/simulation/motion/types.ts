@@ -42,6 +42,8 @@ export type RobotCommand =
   | { type: 'PROGRAM_MOVE'; instructionId: string; offset: -1 | 1 }
   | { type: 'PROGRAM_DELETE'; instructionId: string }
   | { type: 'PROGRAM_SELECT'; index: number }
+  /** Replace the points and program with one from the program library. */
+  | { type: 'PROGRAM_LOAD'; programId: string }
   | { type: 'GO_TO_INSTRUCTION'; instructionId: string }
   | { type: 'RUN_PROGRAM' }
   | { type: 'STEP_PROGRAM' }

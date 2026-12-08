@@ -9,10 +9,10 @@ import { useUiStore } from '../store/uiStore';
 /** Engineering workstation: status bar, controls, 3D viewport, monitor and scenario/log panel. */
 export function App() {
   const panels = useUiStore((s) => s.panels);
-  const handover = useRobotStore((s) => s.layout.job === 'handover');
-  // Graphs and the two-robot step lists need more height than the single job tables.
+  const multi = useRobotStore((s) => s.layout.job !== 'pick-place');
+  // Graphs, the two-robot step lists and the line panel need more height.
   const tallBottom = useUiStore(
-    (s) => s.jobTab === 'graphs' || (handover && s.jobTab === 'pick-place'),
+    (s) => s.jobTab === 'graphs' || (multi && s.jobTab === 'pick-place'),
   );
   const hidden = [
     !panels.left && 'hide-left',

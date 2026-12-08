@@ -1,7 +1,7 @@
 {
   "name": "robotic-arm-digital-twin",
   "private": true,
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "description": "Browser-based digital twin of an illustrative six-axis industrial robot arm.",
   "scripts": {

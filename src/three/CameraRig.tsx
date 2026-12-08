@@ -1,6 +1,7 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect } from 'react';
 import { useRobotStore } from '../store/robotStore';
+import type { CellLayout } from '../types/workcell';
 import { useUiStore, type CameraPreset } from '../store/uiStore';
 
 // Positions in Three.js world units (metres, Y-up).
@@ -12,13 +13,34 @@ export const CAMERA_PRESETS: Record<CameraPreset, [number, number, number]> = {
 };
 export const CAMERA_TARGET: [number, number, number] = [0.2, 0.38, 0];
 
+/** Floor extent of a cell in mm: robots (with their reach) and stations. */
+export function cellBounds(layout: CellLayout) {
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  let y0 = Infinity;
+  let y1 = -Infinity;
+  const add = (x: number, y: number, r: number) => {
+    x0 = Math.min(x0, x - r);
+    x1 = Math.max(x1, x + r);
+    y0 = Math.min(y0, y - r);
+    y1 = Math.max(y1, y + r);
+  };
+  for (const r of layout.robots) add(r.position[0], r.position[1], 400);
+  for (const s of layout.workcell.stations) {
+    add(s.center[0] - s.size[0] / 2, s.center[1] - s.size[1] / 2, 0);
+    add(s.center[0] + s.size[0] / 2, s.center[1] + s.size[1] / 2, 0);
+  }
+  return { x0, x1, y0, y1 };
+}
+
 /** Camera presets framed on a cell: centred on its middle and pulled back for its size. */
-export function presetFor(preset: CameraPreset, layoutId: string) {
-  if (layoutId !== 'handover') return { position: CAMERA_PRESETS[preset], target: CAMERA_TARGET };
-  // The two-robot cell is centred 550 mm along X and about 1.6 times as wide.
-  const target: [number, number, number] = [0.55, 0.3, 0];
+export function presetFor(preset: CameraPreset, layout: CellLayout) {
+  if (layout.id === 'single') return { position: CAMERA_PRESETS[preset], target: CAMERA_TARGET };
+  const b = cellBounds(layout);
+  // Robot frame (x, y) is Three.js (x, -z) in metres.
+  const target: [number, number, number] = [(b.x0 + b.x1) / 2000, 0.3, -(b.y0 + b.y1) / 2000];
   const p = CAMERA_PRESETS[preset];
-  const k = 1.15;
+  const k = Math.max(1, Math.max(b.x1 - b.x0, b.y1 - b.y0) / 1650);
   const position: [number, number, number] = [
     target[0] + (p[0] - CAMERA_TARGET[0]) * k,
     target[1] + (p[1] - CAMERA_TARGET[1]) * k,
@@ -30,9 +52,9 @@ export function presetFor(preset: CameraPreset, layoutId: string) {
 export function CameraRig() {
   const { camera, controls } = useThree();
   const { preset, nonce } = useUiStore((s) => s.camera);
-  const layoutId = useRobotStore((s) => s.layout.id);
+  const layout = useRobotStore((s) => s.layout);
   useEffect(() => {
-    const { position, target } = presetFor(preset, layoutId);
+    const { position, target } = presetFor(preset, layout);
     camera.position.set(...position);
     const c = controls as unknown as {
       target: { set(x: number, y: number, z: number): void };
@@ -44,6 +66,6 @@ export function CameraRig() {
     } else {
       camera.lookAt(...target);
     }
-  }, [camera, controls, preset, nonce, layoutId]);
+  }, [camera, controls, preset, nonce, layout]);
   return null;
 }

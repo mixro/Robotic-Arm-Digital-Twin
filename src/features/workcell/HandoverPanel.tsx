@@ -3,7 +3,6 @@ import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
 import { useUiStore } from '../../store/uiStore';
 import { fmt } from '../../utils/units';
-import { CellPicker } from './CellPicker';
 
 const STATUS_LABEL: Record<StepStatus, string> = {
   pending: 'Pending',
@@ -46,11 +45,9 @@ export function HandoverPanel() {
   return (
     <section className="program">
       <div className="row spread">
-        <label className="row" style={{ gap: 8 }}>
-          <span className="sr">Cell</span>
-          <CellPicker disabled={job.running} />
-          <span className="lab">{job.route}</span>
-        </label>
+        <h2>
+          Handover <span>· {job.route}</span>
+        </h2>
         <span className="lab">
           Cycle {fmt(job.cycleSeconds)} s · cycles {job.cycles}
           {job.lastCycleSeconds !== null && ` · last ${fmt(job.lastCycleSeconds, 2)} s`}

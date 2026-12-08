@@ -1,10 +1,11 @@
 import type { CellLayout } from '../../types/workcell';
+import { conveyorLineLayout, sortingLayout } from './line-cells';
 import { pickPlaceCell } from './pick-place-cell';
 
 /** Single robot with two stands: the Milestone 4 pick-and-place cell. */
 export const singleRobotLayout: CellLayout = {
   id: 'single',
-  name: 'Pick and place: single robot',
+  name: 'Pick and place',
   description: 'One robot moves a cube between two stands.',
   workcell: pickPlaceCell,
   robots: [{ id: 'A', name: 'Robot A', position: [0, 0], yawDeg: 0 }],
@@ -19,7 +20,7 @@ export const singleRobotLayout: CellLayout = {
  */
 export const handoverLayout: CellLayout = {
   id: 'handover',
-  name: 'Two-robot handover',
+  name: 'Handover',
   description: 'Robot A passes a cube to Robot B through a shared handover table.',
   workcell: {
     id: 'handover',
@@ -50,4 +51,10 @@ export const handoverLayout: CellLayout = {
   job: 'handover',
 };
 
-export const CELL_LAYOUTS: CellLayout[] = [singleRobotLayout, handoverLayout];
+/** Every cell, in the order of the top-bar menu (by number of arms). */
+export const CELL_LAYOUTS: CellLayout[] = [
+  singleRobotLayout,
+  sortingLayout,
+  handoverLayout,
+  conveyorLineLayout,
+];

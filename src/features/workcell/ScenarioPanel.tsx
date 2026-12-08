@@ -2,8 +2,8 @@ import type { StepStatus } from '../../simulation/workcell/pickPlace';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
 import { fmt } from '../../utils/units';
-import { CellPicker } from './CellPicker';
 import { HandoverPanel } from './HandoverPanel';
+import { LinePanel } from './LinePanel';
 
 const STATUS_LABEL: Record<StepStatus, string> = {
   pending: 'Pending',
@@ -13,9 +13,10 @@ const STATUS_LABEL: Record<StepStatus, string> = {
   error: 'Failed',
 };
 
-/** The job of the selected cell: single-robot pick and place, or the two-robot handover. */
+/** The job of the selected cell: pick and place, the two-robot handover, or a conveyor line. */
 export function ScenarioPanel() {
   const job = useRobotStore((s) => s.layout.job);
+  if (job === 'line') return <LinePanel />;
   return job === 'handover' ? <HandoverPanel /> : <PickPlacePanel />;
 }
 
@@ -47,11 +48,9 @@ function PickPlacePanel() {
   return (
     <section className="program">
       <div className="row spread">
-        <label className="row" style={{ gap: 8 }}>
-          <span className="sr">Cell</span>
-          <CellPicker disabled={scenario.running} />
-          <span className="lab">{scenario.route}</span>
-        </label>
+        <h2>
+          Pick and place <span>· {scenario.route}</span>
+        </h2>
         <span className="lab">
           Cycle {fmt(cycle)} s · cycles {scenario.cycles}
           {scenario.lastCycle &&

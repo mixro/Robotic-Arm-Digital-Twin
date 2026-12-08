@@ -4,6 +4,7 @@ import { RobotController } from '../motion/controller';
 import type { CommandResult, ControllerEvent, RobotCommand } from '../motion/types';
 import { checkBetween, describeHit } from '../safety/collision';
 import type { WorkObjectSnapshot } from '../workcell/objects';
+import { ProductionLine, type LineSnapshot } from './line';
 import { createSharedWorld, type SharedWorld } from './world';
 
 /** Commands that apply to every robot of the cell at once (one mode switch, one safety circuit). */
@@ -71,6 +72,11 @@ export class Cell {
   readonly robots: CellRobot[];
   private time = 0;
   private version = 0;
+  /** Conveyors, feeder and role-based tasks (line layouts only). */
+  readonly line: ProductionLine | null;
+  /** Cell-level messages (line start/stop, pallets), shown with the robots' events. */
+  private cellEvents: ControllerEvent[] = [];
+  private cellEventId = 0;
   private job: JobState = {
     running: false,
     continuous: false,
@@ -98,6 +104,22 @@ export class Cell {
         demoProgram: i === 0,
       }),
     }));
+    this.line =
+      layout.job === 'line'
+        ? new ProductionLine(layout, this.world, this.robots, (m) => this.logCell(m))
+        : null;
+  }
+
+  private logCell(message: string): void {
+    this.cellEvents = [
+      { id: ++this.cellEventId, time: this.time, level: 'info' as const, message },
+      ...this.cellEvents,
+    ].slice(0, 100);
+    this.version++;
+  }
+
+  lineSnapshot(): LineSnapshot | null {
+    return this.line?.snapshot() ?? null;
   }
 
   robot(id: string): CellRobot {
@@ -113,6 +135,10 @@ export class Cell {
     for (const r of this.robots) r.controller.tick(dt);
     if (this.robots.length > 1) this.checkRobots();
     if (this.job.running) this.stepJob();
+    if (this.line) {
+      this.line.step(dt);
+      if (this.line.isRunning) this.version++;
+    }
   }
 
   /** Send a command to every robot; succeeds if any robot accepted it. */
@@ -123,10 +149,13 @@ export class Cell {
         const s = r.controller.snapshot();
         return s.state === 'moving' || s.state === 'paused' || s.scenario.running;
       });
-      if (busy || this.job.running)
+      if (busy || this.job.running || this.line?.isRunning)
         return { ok: false, reason: 'Stop the robots before changing mode.' };
     }
-    if (cmd.type === 'STOP' || cmd.type === 'ESTOP') this.job.running = false;
+    if (cmd.type === 'STOP' || cmd.type === 'ESTOP') {
+      this.job.running = false;
+      this.line?.stop(cmd.type === 'ESTOP' ? 'E-stop' : undefined);
+    }
     const results = this.robots.map((r) => r.controller.dispatch(cmd));
     this.version++;
     return results.find((r) => r.ok) ?? results[0];
@@ -134,7 +163,11 @@ export class Cell {
 
   /** Put the parts back and rewind every robot's sequence and the job. */
   resetParts(): CommandResult {
-    if (this.job.running) return { ok: false, reason: 'Stop the job first.' };
+    if (this.job.running || this.line?.isRunning)
+      return { ok: false, reason: 'Stop the job first.' };
+    if (this.robots.some((r) => r.controller.snapshot().state !== 'ready'))
+      return { ok: false, reason: 'Stop the robots first.' };
+    this.line?.reset();
     for (const r of this.robots) {
       const res = r.controller.dispatch({ type: 'WORKCELL_RESET' });
       if (!res.ok) return res;
@@ -147,6 +180,11 @@ export class Cell {
 
   /** Start (or continue after Stop) the two-robot handover job. */
   runJob(continuous: boolean): CommandResult {
+    if (this.line) {
+      const r = this.line.start();
+      this.version++;
+      return r;
+    }
     if (this.layout.job !== 'handover' || this.robots.length < 2)
       return { ok: false, reason: 'This cell has no handover job.' };
     if (this.job.running) return { ok: false, reason: 'The job is already running.' };
@@ -341,14 +379,18 @@ export class Cell {
 
   /** Every robot's events, newest first, prefixed with the robot name in a multi-robot cell. */
   events(): ControllerEvent[] {
-    if (this.robots.length === 1) return this.robots[0].controller.snapshot().events;
+    if (this.robots.length === 1 && !this.cellEvents.length)
+      return this.robots[0].controller.snapshot().events;
+    const multi = this.robots.length > 1;
     const all = this.robots.flatMap((r, i) =>
       r.controller.snapshot().events.map((e) => ({
         ...e,
         id: e.id * 8 + i,
-        message: `${r.name}: ${e.message}`,
+        message: multi ? `${r.name}: ${e.message}` : e.message,
       })),
     );
+    for (const e of this.cellEvents)
+      all.push({ ...e, id: e.id * 8 + 7, message: `Line: ${e.message}` });
     return all.sort((x, y) => y.time - x.time || y.id - x.id).slice(0, 200);
   }
 }

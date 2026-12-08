@@ -19,6 +19,8 @@ export interface ProgramInstruction {
 }
 
 export interface ProgramState {
+  /** Name of the loaded library program ("Custom" once edited from scratch). */
+  name: string;
   instructions: ProgramInstruction[];
   /** Next instruction to execute. */
   index: number;

@@ -1,3 +1,4 @@
+import { PROGRAM_LIBRARY } from '../../data/programs/library';
 import type { MotionType } from '../../simulation/motion/program';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
@@ -20,9 +21,26 @@ export function ProgramPanel() {
   return (
     <section className="program">
       <div className="row spread">
-        <h2>
-          Program <span>· {program.instructions.length} instructions</span>
-        </h2>
+        <div className="row" style={{ gap: 10 }}>
+          <h2>
+            {program.name} <span>· {program.instructions.length} instructions</span>
+          </h2>
+          <select
+            aria-label="Load a program from the library"
+            value=""
+            disabled={program.running}
+            onChange={(e) => {
+              if (e.target.value) command({ type: 'PROGRAM_LOAD', programId: e.target.value });
+            }}
+          >
+            <option value="">Load program…</option>
+            {PROGRAM_LIBRARY.map((p) => (
+              <option key={p.id} value={p.id} title={p.description}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
         <span className="lab">
           Cycle {fmt(cycle)} s · path {fmt(path, 0)} mm
           {program.lastCycle && ` · last cycle ${fmt(program.lastCycle.seconds, 2)} s`}

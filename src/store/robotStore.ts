@@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow';
 import { CELL_LAYOUTS, handoverLayout } from '../data/workcells/handover-cell';
 import { illustrativeArm } from '../data/robots/illustrative-6axis';
 import { Cell, isCellWide, type HandoverJobSnapshot } from '../simulation/cell/cell';
+import type { LineSnapshot } from '../simulation/cell/line';
 import { createFixedStepClock } from '../simulation/clock/fixedStepClock';
 import { forwardKinematics, type ForwardKinematicsResult } from '../simulation/kinematics/fk';
 import { geometricJacobian, manipulability } from '../simulation/kinematics/jacobian';
@@ -50,6 +51,8 @@ export interface RobotStore extends ControllerSnapshot {
   activeRobot: string;
   cellObjects: WorkObjectSnapshot[];
   job: HandoverJobSnapshot | null;
+  /** Conveyor line state (line cells only). */
+  line: LineSnapshot | null;
   /** The only way UI code changes the robots. Cell-wide commands go to every robot. */
   dispatch: (cmd: RobotCommand) => CommandResult;
   runJob: (continuous: boolean) => CommandResult;
@@ -60,7 +63,7 @@ export interface RobotStore extends ControllerSnapshot {
   advance: (realDt: number) => void;
 }
 
-// Open on the two-robot cell; the single-robot cell is one click away (Cell switch).
+// Open on the two-robot cell; the other cells are in the Cell menu of the top bar.
 let cell = new Cell(handoverLayout, illustrativeArm);
 let active = cell.robots[0].id;
 const clock = createFixedStepClock(0.001);
@@ -92,6 +95,7 @@ const derive = () => {
     activeRobot: active,
     cellObjects: cell.objectSnapshots(),
     job: cell.layout.job === 'handover' ? cell.jobSnapshot() : null,
+    line: cell.lineSnapshot(),
   };
 };
 
@@ -128,7 +132,8 @@ export const useRobotStore = create<RobotStore>()((set, get) => ({
       const s = r.controller.status();
       return s.state === 'moving' || s.state === 'paused';
     });
-    if (busy) return { ok: false, reason: 'Stop the robots before changing the cell.' };
+    if (busy || cell.line?.isRunning || cell.jobSnapshot().running)
+      return { ok: false, reason: 'Stop the robots before changing the cell.' };
     const mode = cell.robots[0].controller.status().mode;
     cell = new Cell(layout, illustrativeArm);
     // Keep the operating mode the operator had chosen.

@@ -1,4 +1,4 @@
-import { DEMO_POINTS, DEMO_PROGRAM } from '../../data/programs/demo';
+import { PROGRAM_LIBRARY, type LibraryProgram } from '../../data/programs/library';
 import { pickPlaceCell } from '../../data/workcells/pick-place-cell';
 import type { RobotDefinition, Vec3 } from '../../types/robot';
 import type { RobotPlacement, WorkcellDefinition } from '../../types/workcell';
@@ -42,7 +42,12 @@ import {
   type WorkObjectSnapshot,
   type WorkObjectState,
 } from '../workcell/objects';
-import { planPickAndPlace, type ScenarioStep, type StepStatus } from '../workcell/pickPlace';
+import {
+  planPickAndPlace,
+  type ScenarioPlan,
+  type ScenarioStep,
+  type StepStatus,
+} from '../workcell/pickPlace';
 import {
   bodiesInWorld,
   checkCollision,
@@ -58,7 +63,7 @@ import {
   type Fault,
   type FaultKind,
 } from '../safety/faults';
-import type { MotionType, ProgramInstruction, ProgramState, Waypoint } from './program';
+import type { ProgramInstruction, ProgramState, Waypoint } from './program';
 import type {
   CartesianAxis,
   CartesianFrame,
@@ -94,6 +99,7 @@ export type ActiveMotion =
   { kind: 'joint'; plan: JointMotionPlan } | { kind: 'linear'; plan: LinearMotionPlan };
 
 export interface ProgramSnapshot {
+  name: string;
   instructions: ProgramInstruction[];
   index: number;
   running: boolean;
@@ -120,6 +126,12 @@ export interface ScenarioSnapshot {
 }
 
 interface ScenarioState {
+  /** What the sequence does, e.g. "Pick and place", "Sort", "Inspect". */
+  name: string;
+  /** The plan came from runPlan (a line task), not from the station-to-station planner. */
+  custom: boolean;
+  /** Sim time the current step started (for dwell steps). */
+  stepStart: number;
   route: string;
   steps: ScenarioStep[];
   status: StepStatus[];
@@ -203,6 +215,7 @@ export class RobotController {
   private lastIk: IkStatus | null = null;
   private waypoints: Waypoint[] = [];
   private program: ProgramState = {
+    name: 'Empty',
     instructions: [],
     index: 0,
     running: false,
@@ -233,6 +246,9 @@ export class RobotController {
   /** Overlap at the previous step, so moving out of a contact is allowed. */
   private lastContactMm = 0;
   private scenario: ScenarioState = {
+    name: 'Pick and place',
+    custom: false,
+    stepStart: 0,
     route: '',
     steps: [],
     status: [],
@@ -278,7 +294,7 @@ export class RobotController {
     this.prevQ = [...this.q];
     this.qd = this.q.map(() => 0);
     this.gripper = { opening: def.gripper.strokeMm, target: def.gripper.strokeMm };
-    if (options.demoProgram !== false) this.loadDemoProgram();
+    if (options.demoProgram !== false) this.loadProgram(PROGRAM_LIBRARY[0]);
     this.planScenario();
     this.log('info', 'Controller ready. Robot at home.');
   }
@@ -309,6 +325,7 @@ export class RobotController {
       lastIk: this.lastIk,
       waypoints: this.waypoints,
       program: {
+        name: p.name,
         instructions: p.instructions,
         index: p.index,
         running: p.running,
@@ -610,6 +627,7 @@ export class RobotController {
         if (denied) return denied;
         this.pendingGrasp = null;
         for (const o of this.objects) {
+          if (!o.def.startStation) continue;
           o.pose = startPose(this.world.cell, o.def);
           o.grasp = null;
           o.heldBy = null;
@@ -619,6 +637,9 @@ export class RobotController {
         this.scenario.waitingFor = null;
         this.scenario.request = null;
         this.scenario.error = null;
+        this.scenario.custom = false;
+        this.scenario.steps = [];
+        this.scenario.status = [];
         this.planScenario();
         this.log('info', 'Workcell reset: parts back on their start stations.');
         return { ok: true };
@@ -649,7 +670,9 @@ export class RobotController {
           sc.index = 0;
         }
         if (sc.index >= sc.steps.length) sc.index = 0;
-        if (sc.index === 0) {
+        if (sc.custom && sc.index > 0) {
+          // Continue an interrupted line task where it stopped.
+        } else if (sc.index === 0) {
           const planned = this.planScenario();
           if (!planned.ok) return planned;
           sc.cycleStart = this.simTime;
@@ -739,6 +762,22 @@ export class RobotController {
           return { ok: false, reason: 'No such instruction.' };
         }
         this.program.index = cmd.index;
+        return { ok: true };
+      }
+
+      case 'PROGRAM_LOAD': {
+        const denied = this.checkIdle() ?? this.checkProgramIdle();
+        if (denied) return denied;
+        if (this.scenario.running) return { ok: false, reason: 'A sequence is running.' };
+        const lib = PROGRAM_LIBRARY.find((p) => p.id === cmd.programId);
+        if (!lib) return { ok: false, reason: `Unknown program ${cmd.programId}.` };
+        const solved = this.loadProgram(lib);
+        const missing = lib.points.length - solved;
+        this.log(
+          missing ? 'warn' : 'info',
+          `Program "${lib.name}" loaded: ${this.program.instructions.length} instructions` +
+            (missing ? `, ${missing} point(s) out of reach.` : '.'),
+        );
         return { ok: true };
       }
 
@@ -1175,6 +1214,7 @@ export class RobotController {
       held: o.heldBy !== null,
       heldBy: o.heldBy,
       stationId: this.stationOfPart(o)?.id ?? null,
+      inspected: !!o.inspected,
     }));
   }
 
@@ -1227,12 +1267,27 @@ export class RobotController {
     if (!part) return;
     const pose = this.localPose(part);
     const [x, y, z] = getPosition(pose);
-    part.pose = multiply(this.base, restingPose(this.workcell, part.def, x, y, yawOf(pose)));
+    // Other resting parts below can carry it (stacking on a pallet).
+    const others = this.objects
+      .filter((o) => o !== part && !o.heldBy)
+      .map((o) => ({
+        c: getPosition(this.localPose(o)) as [number, number, number],
+        size: o.def.sizeMm,
+      }))
+      .filter((p) => p.c[2] + p.size / 2 <= z - part.def.sizeMm / 2 + 5);
+    part.pose = multiply(
+      this.base,
+      restingPose(this.workcell, part.def, x, y, yawOf(pose), others),
+    );
     part.grasp = null;
     part.heldBy = null;
-    const support = supportUnder(this.workcell, x, y);
+    const support = supportUnder(this.workcell, x, y, others);
     const drop = z - part.def.sizeMm / 2 - support.z;
-    const where = support.station ? support.station.name : 'the floor';
+    const where = support.onPart
+      ? 'the part below'
+      : support.station
+        ? support.station.name
+        : 'the floor';
     if (drop > 5) this.log('warn', `${part.def.name} dropped ${drop.toFixed(0)} mm onto ${where}.`);
     else this.log('info', `${part.def.name} released on ${where}.`);
   }
@@ -1297,11 +1352,61 @@ export class RobotController {
       to,
       this.world.sharedStations,
     );
+    sc.name = 'Pick and place';
+    sc.custom = false;
     sc.route = plan.route;
     sc.steps = plan.steps;
     sc.status = plan.steps.map(() => 'pending');
     sc.index = 0;
     return { ok: true };
+  }
+
+  /**
+   * Run a planned task (from the cell's line supervisor): same checks as running the
+   * pick-and-place sequence, but with the given steps.
+   */
+  runPlan(plan: ScenarioPlan, name: string): CommandResult {
+    const halted = this.checkHalted();
+    if (halted) return halted;
+    if (this.mode !== 'auto' && this.mode !== 'simulation')
+      return { ok: false, reason: 'Line tasks need Auto or Simulation mode.' };
+    const denied = this.checkIdle() ?? this.checkProgramIdle();
+    if (denied) return denied;
+    if (this.state === 'paused') return { ok: false, reason: 'Controller paused.' };
+    if (this.scenario.running) return { ok: false, reason: 'A sequence is already running.' };
+    const sc = this.scenario;
+    sc.name = name;
+    sc.custom = true;
+    sc.route = plan.route;
+    sc.steps = plan.steps;
+    sc.status = plan.steps.map(() => 'pending');
+    sc.index = 0;
+    sc.cycleStart = this.simTime;
+    sc.pathLengthMm = 0;
+    sc.error = null;
+    sc.running = true;
+    sc.single = false;
+    this.lastTcp = null;
+    this.log('info', `${name}: ${plan.route}.`);
+    const r = this.startScenarioStep();
+    if (!r.ok) this.failScenario(r.reason);
+    this.version++;
+    return r;
+  }
+
+  /** A world pose in this robot's base frame. */
+  worldToLocal(m: Mat4): Mat4 {
+    return multiply(this.baseInv, m);
+  }
+
+  /** Whether the robot can take a new line task now. */
+  get idleForTask(): boolean {
+    return (
+      this.state === 'ready' &&
+      !this.scenario.running &&
+      !this.program.running &&
+      (this.mode === 'auto' || this.mode === 'simulation')
+    );
   }
 
   private startScenarioStep(): CommandResult {
@@ -1326,8 +1431,17 @@ export class RobotController {
     sc.waitingFor = null;
     sc.status[sc.index] = 'active';
     sc.started = true;
-    this.log('info', `Step ${sc.index + 1}: ${step.label}.`);
+    sc.stepStart = this.simTime;
+    if (!sc.custom) this.log('info', `Step ${sc.index + 1}: ${step.label}.`);
     const a = step.action;
+    if (a.kind === 'wait') return { ok: true };
+    if (a.kind === 'mark') {
+      const part = this.objects.find((o) => o.def.id === a.partId);
+      if (!part) return { ok: false, reason: 'The part is gone.' };
+      part.inspected = true;
+      this.log('info', `${part.def.name} inspected: OK.`);
+      return { ok: true };
+    }
     if (a.kind === 'gripper') {
       this.actuateGripper(a.action);
       return { ok: true };
@@ -1352,7 +1466,13 @@ export class RobotController {
     const step = sc.steps[sc.index];
     const a = step.action;
     const done =
-      a.kind === 'gripper' ? this.gripper.opening === this.gripper.target : this.motion === null;
+      a.kind === 'gripper'
+        ? this.gripper.opening === this.gripper.target
+        : a.kind === 'wait'
+          ? this.simTime - sc.stepStart >= a.seconds - 1e-9
+          : a.kind === 'mark'
+            ? true
+            : this.motion === null;
     if (!done) return;
     if (a.kind === 'gripper' && a.expectPart && !this.heldObject()) {
       this.failScenario('Gripper closed but no part was gripped.');
@@ -1368,10 +1488,12 @@ export class RobotController {
       sc.running = false;
       sc.request = null;
       this.world.zones.releaseAll(this.id);
-      this.log(
-        'info',
-        `Pick-and-place cycle ${sc.cycles} complete in ${seconds.toFixed(2)} s, TCP path ${sc.pathLengthMm.toFixed(0)} mm.`,
-      );
+      if (sc.custom) this.log('info', `${sc.name} done in ${seconds.toFixed(2)} s.`);
+      else
+        this.log(
+          'info',
+          `Pick-and-place cycle ${sc.cycles} complete in ${seconds.toFixed(2)} s, TCP path ${sc.pathLengthMm.toFixed(0)} mm.`,
+        );
       // Keep the finished plan on show; the next Run re-plans from where the part is now.
       return;
     }
@@ -1395,7 +1517,7 @@ export class RobotController {
   scenarioSnapshot(): ScenarioSnapshot {
     const sc = this.scenario;
     return {
-      name: 'Pick and place',
+      name: sc.name,
       route: sc.route,
       steps: sc.steps,
       status: [...sc.status],
@@ -1412,10 +1534,12 @@ export class RobotController {
 
   // ---------------------------------------------------------------- program helpers
 
-  private loadDemoProgram(): void {
+  /** Replace the points and program with a library program. Returns how many points solved. */
+  private loadProgram(lib: LibraryProgram): number {
     const byName = new Map<string, Waypoint>();
+    this.waypoints = [];
     let seed = degArrayToRad(this.def.poses.home);
-    for (const pt of DEMO_POINTS) {
+    for (const pt of lib.points) {
       let q: number[] | null = null;
       if (pt.pose === 'home') q = degArrayToRad(this.def.poses.home);
       else if (pt.position && pt.orientation) {
@@ -1430,11 +1554,17 @@ export class RobotController {
       seed = q;
       byName.set(pt.name, this.addWaypoint(pt.name, q));
     }
-    this.program.instructions = DEMO_PROGRAM.filter((s) => byName.has(s.point)).map((s) => ({
-      id: this.newId('i'),
-      waypointId: byName.get(s.point)!.id,
-      motion: s.motion as MotionType,
-    }));
+    this.program.instructions = lib.program
+      .filter((s) => byName.has(s.point))
+      .map((s) => ({
+        id: this.newId('i'),
+        waypointId: byName.get(s.point)!.id,
+        motion: s.motion,
+      }));
+    this.program.index = 0;
+    this.program.name = lib.name;
+    this.program.lastCycle = null;
+    return byName.size;
   }
 
   private addWaypoint(name: string, q: number[]): Waypoint {

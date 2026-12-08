@@ -6,7 +6,11 @@ import { yawOf, type WorkObjectState } from './objects';
 export type ScenarioAction =
   | { kind: 'move'; motion: MotionType; target: Mat4 }
   | { kind: 'home' }
-  | { kind: 'gripper'; action: 'open' | 'close'; expectPart: boolean };
+  | { kind: 'gripper'; action: 'open' | 'close'; expectPart: boolean }
+  /** Hold still for a while (e.g. a camera dwell). */
+  | { kind: 'wait'; seconds: number }
+  /** Mark a part as inspected (it may then pass the conveyor gate). */
+  | { kind: 'mark'; partId: string };
 
 export type StepStatus = 'pending' | 'waiting' | 'active' | 'done' | 'error';
 
@@ -35,27 +39,33 @@ const above = (p: [number, number, number], h: number): [number, number, number]
   p[2] + h,
 ];
 
+export interface TransferSpec {
+  /** Part centre and yaw where it rests now, in the robot's base frame. */
+  pick: [number, number, number];
+  pickYaw: number;
+  partName: string;
+  fromName: string;
+  /** Where the part centre goes, in the robot's base frame. */
+  place: [number, number, number];
+  placeYaw?: number;
+  toName: string;
+  approachHeightMm: number;
+  /** Shared stations (zones) worked at while picking and while placing. */
+  pickZone?: string;
+  placeZone?: string;
+  /** End with a PTP move home (default true). */
+  home?: boolean;
+}
+
 /**
- * Plan one pick-and-place cycle: take the part from where it rests and put it on the centre of
- * `destination`. Approaches and departures are straight LIN moves along the vertical; transfers
- * between them are PTP moves (fast, any path, well clear of the stands).
+ * Plan one transfer: take a part from where it rests and put it down at `place`. Approaches and
+ * departures are straight LIN moves along the vertical; transfers between them are PTP moves.
  */
-export function planPickAndPlace(
-  cell: WorkcellDefinition,
-  part: WorkObjectState,
-  from: StationDefinition,
-  destination: StationDefinition,
-  sharedStations: ReadonlySet<string> = new Set(),
-): ScenarioPlan {
-  const pick = getPosition(part.pose) as [number, number, number];
-  const yaw = yawOf(part.pose);
-  const place: [number, number, number] = [
-    destination.center[0],
-    destination.center[1],
-    destination.size[2] + part.def.sizeMm / 2,
-  ];
-  const h = cell.approachHeightMm;
-  const name = part.def.name.toLowerCase();
+export function planTransfer(t: TransferSpec): ScenarioPlan {
+  const { pick, place, approachHeightMm: h } = t;
+  const yaw = t.pickYaw;
+  const placeYaw = t.placeYaw ?? 0;
+  const name = t.partName.toLowerCase();
   const steps: ScenarioStep[] = [
     {
       id: 'init',
@@ -66,7 +76,7 @@ export function planPickAndPlace(
     {
       id: 'above-pick',
       label: 'Move above part',
-      detail: `PTP to ${h} mm above the ${name} on ${from.name}`,
+      detail: `PTP to ${h} mm above the ${name} on ${t.fromName}`,
       action: { kind: 'move', motion: 'PTP', target: toolDown(above(pick, h), yaw) },
     },
     {
@@ -90,14 +100,14 @@ export function planPickAndPlace(
     {
       id: 'transfer',
       label: 'Move to destination',
-      detail: `PTP to ${h} mm above ${destination.name}`,
-      action: { kind: 'move', motion: 'PTP', target: toolDown(above(place, h), 0) },
+      detail: `PTP to ${h} mm above ${t.toName}`,
+      action: { kind: 'move', motion: 'PTP', target: toolDown(above(place, h), placeYaw) },
     },
     {
       id: 'lower',
       label: 'Lower',
-      detail: `LIN down ${h} mm onto ${destination.name}`,
-      action: { kind: 'move', motion: 'LIN', target: toolDown(place, 0) },
+      detail: `LIN down ${h} mm onto ${t.toName}`,
+      action: { kind: 'move', motion: 'LIN', target: toolDown(place, placeYaw) },
     },
     {
       id: 'release',
@@ -109,25 +119,111 @@ export function planPickAndPlace(
       id: 'retract',
       label: 'Retract',
       detail: `LIN up ${h} mm`,
-      action: { kind: 'move', motion: 'LIN', target: toolDown(above(place, h), 0) },
+      action: { kind: 'move', motion: 'LIN', target: toolDown(above(place, h), placeYaw) },
     },
-    { id: 'home', label: 'Return home', detail: 'PTP to Home', action: { kind: 'home' } },
   ];
+  if (t.home !== false)
+    steps.push({
+      id: 'home',
+      label: 'Return home',
+      detail: 'PTP to Home',
+      action: { kind: 'home' },
+    });
   // Steps that work at a shared station need its zone: picking (above, down, grip, up) and
   // placing (arrive above, down, release, up). Transfers away and Home leave the zone.
   const zoneOf: Record<string, string | undefined> = {
-    'above-pick': from.id,
-    approach: from.id,
-    grip: from.id,
-    lift: from.id,
-    transfer: destination.id,
-    lower: destination.id,
-    release: destination.id,
-    retract: destination.id,
+    'above-pick': t.pickZone,
+    approach: t.pickZone,
+    grip: t.pickZone,
+    lift: t.pickZone,
+    transfer: t.placeZone,
+    lower: t.placeZone,
+    release: t.placeZone,
+    retract: t.placeZone,
   };
   for (const st of steps) {
     const z = zoneOf[st.id];
-    if (z && sharedStations.has(z)) st.zone = z;
+    if (z) st.zone = z;
   }
-  return { route: `${from.name} → ${destination.name}`, steps };
+  return { route: `${t.fromName} → ${t.toName}`, steps };
+}
+
+/**
+ * Plan one pick-and-place cycle: take the part from where it rests and put it on the centre of
+ * `destination`.
+ */
+export function planPickAndPlace(
+  cell: WorkcellDefinition,
+  part: WorkObjectState,
+  from: StationDefinition,
+  destination: StationDefinition,
+  sharedStations: ReadonlySet<string> = new Set(),
+): ScenarioPlan {
+  return planTransfer({
+    pick: getPosition(part.pose) as [number, number, number],
+    pickYaw: yawOf(part.pose),
+    partName: part.def.name,
+    fromName: from.name,
+    place: [
+      destination.center[0],
+      destination.center[1],
+      destination.size[2] + part.def.sizeMm / 2,
+    ],
+    toName: destination.name,
+    approachHeightMm: cell.approachHeightMm,
+    pickZone: sharedStations.has(from.id) ? from.id : undefined,
+    placeZone: sharedStations.has(destination.id) ? destination.id : undefined,
+  });
+}
+
+/**
+ * Plan an inspection: hover the camera (tool) over a part, dwell, mark it inspected, retract and
+ * go home. `part` is the part centre in the robot's base frame.
+ */
+export function planInspection(
+  part: [number, number, number],
+  partId: string,
+  partName: string,
+  where: string,
+  opts: { approachHeightMm: number; standoffMm: number; dwellS: number },
+): ScenarioPlan {
+  const h = opts.approachHeightMm;
+  const scan = above(part, opts.standoffMm);
+  const name = partName.toLowerCase();
+  return {
+    route: `Inspect ${name} at ${where}`,
+    steps: [
+      {
+        id: 'above-part',
+        label: 'Move above part',
+        detail: `PTP to ${opts.standoffMm + h} mm above the ${name}`,
+        action: { kind: 'move', motion: 'PTP', target: toolDown(above(scan, h), 0) },
+      },
+      {
+        id: 'scan-pos',
+        label: 'Approach',
+        detail: `LIN down to ${opts.standoffMm} mm above the part`,
+        action: { kind: 'move', motion: 'LIN', target: toolDown(scan, 0) },
+      },
+      {
+        id: 'dwell',
+        label: 'Inspect',
+        detail: `Camera dwell ${opts.dwellS.toFixed(1)} s`,
+        action: { kind: 'wait', seconds: opts.dwellS },
+      },
+      {
+        id: 'mark',
+        label: 'Mark inspected',
+        detail: 'Signal the gate to let the part through',
+        action: { kind: 'mark', partId },
+      },
+      {
+        id: 'retract',
+        label: 'Retract',
+        detail: `LIN up ${h} mm`,
+        action: { kind: 'move', motion: 'LIN', target: toolDown(above(scan, h), 0) },
+      },
+      { id: 'home', label: 'Return home', detail: 'PTP to Home', action: { kind: 'home' } },
+    ],
+  };
 }

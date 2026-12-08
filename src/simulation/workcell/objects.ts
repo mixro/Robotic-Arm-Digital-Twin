@@ -22,6 +22,8 @@ export interface WorkObjectState {
   grasp: Mat4 | null;
   /** Id of the robot holding the part, or null. */
   heldBy: string | null;
+  /** Passed inspection on the line. */
+  inspected?: boolean;
 }
 
 /** Snapshot of a part for the UI and renderer. */
@@ -37,20 +39,41 @@ export interface WorkObjectSnapshot {
   heldBy: string | null;
   /** Station the part rests on, or null (held, or on the floor). */
   stationId: string | null;
+  inspected: boolean;
 }
 
 const onFootprint = (s: StationDefinition, x: number, y: number) =>
   Math.abs(x - s.center[0]) <= s.size[0] / 2 && Math.abs(y - s.center[1]) <= s.size[1] / 2;
 
-/** Highest support surface under (x, y): a station top, or the floor (z = 0). */
+/** A resting part's centre and edge length, as a possible support for another part. */
+export interface PartFootprint {
+  c: [number, number, number];
+  size: number;
+}
+
+/**
+ * Highest support surface under (x, y): a station top, the top of a resting part (so parts can
+ * be stacked on a pallet), or the floor (z = 0). `station` is the station that carries it.
+ */
 export function supportUnder(
   cell: WorkcellDefinition,
   x: number,
   y: number,
-): { z: number; station: StationDefinition | null } {
-  let best: { z: number; station: StationDefinition | null } = { z: 0, station: null };
+  parts: PartFootprint[] = [],
+): { z: number; station: StationDefinition | null; onPart: boolean } {
+  let best: { z: number; station: StationDefinition | null; onPart: boolean } = {
+    z: 0,
+    station: null,
+    onPart: false,
+  };
   for (const s of cell.stations) {
-    if (onFootprint(s, x, y) && s.size[2] > best.z) best = { z: s.size[2], station: s };
+    if (onFootprint(s, x, y) && s.size[2] > best.z)
+      best = { z: s.size[2], station: s, onPart: false };
+  }
+  for (const p of parts) {
+    const top = p.c[2] + p.size / 2;
+    if (Math.abs(x - p.c[0]) < p.size / 2 && Math.abs(y - p.c[1]) < p.size / 2 && top > best.z)
+      best = { ...best, z: top, onPart: true };
   }
   return best;
 }
@@ -62,8 +85,9 @@ export function restingPose(
   x: number,
   y: number,
   yaw = 0,
+  parts: PartFootprint[] = [],
 ): Mat4 {
-  const z = supportUnder(cell, x, y).z + obj.sizeMm / 2;
+  const z = supportUnder(cell, x, y, parts).z + obj.sizeMm / 2;
   return multiply(translation(x, y, z), rotation('z', yaw));
 }
 

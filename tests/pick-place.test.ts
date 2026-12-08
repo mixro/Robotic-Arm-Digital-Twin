@@ -30,7 +30,7 @@ describe('workcell geometry', () => {
   it('finds the stand top under a stand and the floor elsewhere', () => {
     expect(supportUnder(cell, 400, -260)).toMatchObject({ z: 120 });
     expect(supportUnder(cell, 400, -260).station?.id).toBe('stand-a');
-    expect(supportUnder(cell, 0, 600)).toEqual({ z: 0, station: null });
+    expect(supportUnder(cell, 0, 600)).toEqual({ z: 0, station: null, onPart: false });
   });
 
   it('inverts rigid transforms', () => {
