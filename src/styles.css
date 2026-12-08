@@ -177,9 +177,12 @@ select:focus-visible {
   cursor: not-allowed;
 }
 main {
+  --left-w: 300px;
+  --right-w: 312px;
+  --bottom-h: 270px;
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr) 312px;
-  grid-template-rows: minmax(0, 1fr) 270px;
+  grid-template-columns: var(--left-w) minmax(0, 1fr) var(--right-w);
+  grid-template-rows: minmax(0, 1fr) var(--bottom-h);
   grid-template-areas: 'ctrl view mon' 'ctrl scen mon';
   min-height: 0;
 }
@@ -374,9 +377,6 @@ select {
   pointer-events: none;
 }
 .tools {
-  position: absolute;
-  right: 12px;
-  top: 12px;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -823,4 +823,49 @@ td {
   color: #ffb3b3;
   border-radius: 6px;
   font-size: 13px;
+}
+
+/* ---- Collapsible panels: hiding a panel gives its space to the 3D view */
+main.hide-left {
+  --left-w: 0px;
+}
+main.hide-right {
+  --right-w: 0px;
+}
+main.hide-bottom {
+  --bottom-h: 0px;
+}
+main.hide-left #ctrl,
+main.hide-right #mon,
+main.hide-bottom #scen {
+  display: none;
+}
+.vbar {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+.vbar > * {
+  pointer-events: auto;
+}
+.paneltools {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.paneltools .btn {
+  background: rgba(23, 27, 32, 0.85);
+  min-height: 30px;
+  padding: 4px 10px;
+}
+.paneltools .btn.on {
+  border-color: var(--or);
+  color: var(--ink);
 }

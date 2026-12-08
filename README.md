@@ -23,6 +23,12 @@ Requires Node 20 or newer.
 
 ## What works now
 
+### Workspace layout
+
+- The buttons at the top left of the 3D view (Controls, Jobs & log, Monitor) hide or show the
+  left, bottom and right panels, and the 3D view takes the freed space. Focus view (or the F
+  key) hides them all at once. The layout is remembered in the browser
+
 ### Milestone 4: pick-and-place workcell
 
 - Workcell with two stands and a 40 mm, 0.2 kg cube (`data/workcells/pick-place-cell.ts`)

@@ -1,6 +1,6 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRobotStore } from '../../store/robotStore';
-import { useUiStore, type CameraPreset } from '../../store/uiStore';
+import { useUiStore, type CameraPreset, type PanelId } from '../../store/uiStore';
 import { RobotScene } from '../../three/RobotScene';
 
 const PRESETS: { id: CameraPreset; label: string }[] = [
@@ -29,6 +29,55 @@ function Toast() {
   );
 }
 
+const PANEL_TOGGLES: { id: PanelId; label: string; title: string }[] = [
+  { id: 'left', label: 'Controls', title: 'Show or hide the control panel (left)' },
+  { id: 'bottom', label: 'Jobs & log', title: 'Show or hide the jobs and event log (bottom)' },
+  { id: 'right', label: 'Monitor', title: 'Show or hide the engineering monitor (right)' },
+];
+
+/** Buttons to collapse the side and bottom panels, plus a focus mode (key F) that hides all. */
+function PanelToggles() {
+  const panels = useUiStore((s) => s.panels);
+  const togglePanel = useUiStore((s) => s.togglePanel);
+  const toggleFocus = useUiStore((s) => s.toggleFocus);
+  const focused = !panels.left && !panels.right && !panels.bottom;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'f' || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || ['INPUT', 'SELECT', 'TEXTAREA'].includes(t.tagName))) return;
+      toggleFocus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleFocus]);
+
+  return (
+    <div className="paneltools" role="group" aria-label="Panels">
+      {PANEL_TOGGLES.map((p) => (
+        <button
+          key={p.id}
+          className={`btn${panels[p.id] ? ' on' : ''}`}
+          aria-pressed={panels[p.id]}
+          title={p.title}
+          onClick={() => togglePanel(p.id)}
+        >
+          {p.label}
+        </button>
+      ))}
+      <button
+        className={`btn${focused ? ' on' : ''}`}
+        aria-pressed={focused}
+        title="Hide every panel to give the 3D view the whole window (F)"
+        onClick={toggleFocus}
+      >
+        {focused ? 'Show panels' : 'Focus view'}
+      </button>
+    </div>
+  );
+}
+
 export function Viewport() {
   const def = useRobotStore((s) => s.definition);
   const { showTrace, showFrames, showPath, toggleTrace, toggleFrames, togglePath, setCamera } =
@@ -41,33 +90,36 @@ export function Viewport() {
       <div className="hud">
         Illustrative model · about {def.reachMm} mm reach · drag to orbit, click a part to inspect
       </div>
-      <div className="tools">
-        {PRESETS.map((p) => (
-          <button key={p.id} className="btn" onClick={() => setCamera(p.id)}>
-            {p.label}
+      <div className="vbar">
+        <PanelToggles />
+        <div className="tools">
+          {PRESETS.map((p) => (
+            <button key={p.id} className="btn" onClick={() => setCamera(p.id)}>
+              {p.label}
+            </button>
+          ))}
+          <button
+            className={`btn${showTrace ? ' on' : ''}`}
+            aria-pressed={showTrace}
+            onClick={toggleTrace}
+          >
+            Trace
           </button>
-        ))}
-        <button
-          className={`btn${showTrace ? ' on' : ''}`}
-          aria-pressed={showTrace}
-          onClick={toggleTrace}
-        >
-          Trace
-        </button>
-        <button
-          className={`btn${showPath ? ' on' : ''}`}
-          aria-pressed={showPath}
-          onClick={togglePath}
-        >
-          Path
-        </button>
-        <button
-          className={`btn${showFrames ? ' on' : ''}`}
-          aria-pressed={showFrames}
-          onClick={toggleFrames}
-        >
-          Frames
-        </button>
+          <button
+            className={`btn${showPath ? ' on' : ''}`}
+            aria-pressed={showPath}
+            onClick={togglePath}
+          >
+            Path
+          </button>
+          <button
+            className={`btn${showFrames ? ' on' : ''}`}
+            aria-pressed={showFrames}
+            onClick={toggleFrames}
+          >
+            Frames
+          </button>
+        </div>
       </div>
       <Toast />
     </section>
