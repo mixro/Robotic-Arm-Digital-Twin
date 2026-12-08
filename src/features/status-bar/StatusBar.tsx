@@ -1,0 +1,76 @@
+import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
+import { useCommand } from '../../store/useCommand';
+import { useUiStore } from '../../store/uiStore';
+import type { ControllerState, OperatingMode } from '../../simulation/motion/types';
+
+const MODES: { id: OperatingMode; label: string }[] = [
+  { id: 'manual', label: 'Manual' },
+  { id: 'teach', label: 'Teach' },
+  { id: 'auto', label: 'Auto' },
+  { id: 'simulation', label: 'Simulation' },
+];
+
+export const STATE_LABEL: Record<ControllerState, string> = {
+  ready: 'Ready',
+  moving: 'Moving',
+  paused: 'Paused',
+  estop: 'E-stop',
+  fault: 'Fault',
+};
+
+export function StatusBar() {
+  const def = useRobotStore((s) => s.definition);
+  const mode = useRobotStore((s) => s.mode);
+  const state = useRobotStore((s) => s.state);
+  const simTime = useThrottledRobot((s) => s.simTime, 10);
+  const command = useCommand();
+  const showToast = useUiStore((s) => s.showToast);
+
+  const reset = () => {
+    if (command({ type: 'RESET' }).ok) showToast('E-stop cleared. Robot ready.', 'ok');
+  };
+
+  return (
+    <header className="statusbar">
+      <div className="brand">
+        <img src="/favicon.svg" width={30} height={30} alt="" />
+        <div>
+          <b>Robotic Arm Digital Twin</b>
+          <small>
+            {def.name} · {def.disclaimer}
+          </small>
+        </div>
+      </div>
+      <div className="seg" role="group" aria-label="Operating mode">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            className={mode === m.id ? 'on' : ''}
+            aria-pressed={mode === m.id}
+            onClick={() => command({ type: 'SET_MODE', mode: m.id })}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+      <span className={`pill ${state}`} role="status">
+        <i />
+        {STATE_LABEL[state]}
+      </span>
+      <span className="clock">t {simTime.toFixed(1)} s</span>
+      <button className="btn" onClick={reset}>
+        Reset
+      </button>
+      <button
+        className="estop"
+        aria-label="Emergency stop"
+        onClick={() => {
+          command({ type: 'ESTOP' });
+          showToast('Emergency stop. Motion halted; press Reset to recover.');
+        }}
+      >
+        STOP
+      </button>
+    </header>
+  );
+}

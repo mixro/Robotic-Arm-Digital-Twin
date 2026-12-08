@@ -1,0 +1,49 @@
+# Architecture
+
+## Data flow
+
+```
+Jog controls ─┐
+Teach (M3)  ──┼─> RobotCommand ─> RobotController ─> robotStore (Zustand) ─┬─> 3D renderer (useFrame)
+Scenarios(M4)─┘     dispatch()     validate, plan,      q, qd, tcp, state   └─> panels (15 Hz throttle)
+                                   tick() at 1 kHz
+```
+
+1. A UI control calls `dispatch(command)` (through `useCommand`, which shows refusals as a toast).
+2. `RobotController` checks the operating mode, the E-stop latch and the joint limits.
+3. Accepted moves become a `JointMotionPlan` (synchronised trapezoid within velocity and
+   acceleration limits, scaled by the speed override).
+4. The fixed-step clock advances the controller in 1 ms steps each rendered frame.
+5. The store recomputes forward kinematics and publishes the new snapshot.
+6. `RobotModel` writes joint angles onto the scene graph inside `useFrame`; panels poll the
+   store at about 15 Hz, so React does not re-render at the simulation rate.
+
+## Frames and units
+
+- Robot base frame: Z up, X forward. Definition in millimetres and degrees; engine in radians.
+- The scene root (`RobotScene`) is the only place that converts to Three.js Y-up metres
+  (rotate -90° about X, scale 0.001).
+- Each joint is "translate by `parentOffset`, then rotate about `axis`". Forward kinematics and
+  the renderer (`three/jointChain.ts`) use the same rule; `tests/fk-renderer.test.ts` checks
+  that the rendered TCP equals the computed TCP for random poses.
+
+## Controller states
+
+`ready -> moving -> ready`, `moving <-> paused`, any state `-> estop`, `estop -(RESET)-> ready`.
+E-stop discards the active motion and refuses motion commands until it is reset. This is a
+software demonstration of safety behaviour, not a certified safety function.
+
+## Robot geometry (illustrative)
+
+| Joint | Offset from parent (mm) | Axis | Range (deg) | Max speed (deg/s) |
+| --- | --- | --- | --- | --- |
+| J1 | (0, 0, 0) | Z | -170 to 170 | 360 |
+| J2 | (25, 0, 400) | Y | -100 to 140 | 300 |
+| J3 | (0, 0, 335) | Y | -120 to 155 | 360 |
+| J4 | (0, 0, 25) | X | -185 to 185 | 380 |
+| J5 | (365, 0, 0) | Y | -120 to 120 | 390 |
+| J6 | (80, 0, 0) | X | -350 to 350 | 615 |
+| TCP | (130, 0, 0) from flange | | | |
+
+Values are approximate and for demonstration; verify against the manufacturer's datasheet before
+treating the model as accurate.
