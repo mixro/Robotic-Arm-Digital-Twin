@@ -20,10 +20,10 @@ export function MoveToPose() {
   const numbers = values.map(Number);
   const valid = values.every((v) => v.trim() !== '' && Number.isFinite(Number(v)));
 
-  const go = (e: React.FormEvent) => {
-    e.preventDefault();
+  const go = (motion: 'PTP' | 'LIN') => {
     if (!valid) return;
     command({
+      motion,
       type: 'MOVE_TO_POSE',
       position: [numbers[0], numbers[1], numbers[2]],
       orientation: [degToRad(numbers[3]), degToRad(numbers[4]), degToRad(numbers[5])],
@@ -33,7 +33,12 @@ export function MoveToPose() {
 
   return (
     <Card title="Move to pose" hint="base frame">
-      <form onSubmit={go}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          go('PTP');
+        }}
+      >
         <div className="posegrid">
           {FIELDS.map((label, i) => (
             <label key={label}>
@@ -49,11 +54,20 @@ export function MoveToPose() {
           ))}
         </div>
         <div className="row" style={{ marginTop: 8 }}>
-          <button type="submit" className="btn pri" disabled={!valid}>
-            Move
+          <button type="submit" className="btn pri" disabled={!valid} title="Joint-space move">
+            Move PTP
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={!valid}
+            onClick={() => go('LIN')}
+            title="Straight-line move"
+          >
+            Move LIN
           </button>
           <button type="button" className="btn" onClick={() => setValues(currentPose())}>
-            Use current TCP
+            Current TCP
           </button>
         </div>
       </form>

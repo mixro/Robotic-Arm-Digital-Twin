@@ -110,9 +110,7 @@ export function CartesianJogPanel() {
           ))}
         </select>
       </div>
-      <p className="note">
-        Tap for a step, hold for a straight-line jog. Steps move in joint space until Milestone 3.
-      </p>
+      <p className="note">Tap for a straight-line step, hold to jog continuously.</p>
     </Card>
   );
 }

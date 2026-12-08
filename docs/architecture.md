@@ -62,3 +62,20 @@ treating the model as accurate.
   in a straight line; it stops if IK fails or a joint would exceed its velocity limit.
 - A/B/C readouts are ZYX Euler angles. At B = ±90° (tool straight down) A and C are coupled, so
   different A/C pairs describe the same orientation.
+
+## Motion control (Milestone 3)
+
+- `trajectory/profiles.ts`: normalised profiles s(u). Trapezoid (constant acceleration) and
+  S-curve (sinusoidal acceleration ramps: continuous acceleration, bounded jerk, twice the peak
+  acceleration for the same duration, accounted for in `minimumDuration`).
+- PTP: all joints follow the same s(u) and finish together; duration is the smallest that keeps
+  every joint within its velocity and acceleration limits times the override.
+- LIN (`trajectory/linear.ts`): position interpolated linearly, orientation by quaternion slerp,
+  driven by the same profile. Before starting, the path is solved at 60 points; a point with no
+  IK solution refuses the move, and large joint changes between points stretch the duration so
+  no joint exceeds its speed. While running, IK tracks the setpoint every 1 ms step with tight
+  tolerances (0.0005 mm) so the joints move on every step.
+- Programs (`motion/program.ts`): waypoints store the taught joint configuration and TCP pose.
+  PTP instructions go to the joint configuration; LIN instructions go to the pose. Run needs
+  Auto or Simulation mode; Step also works in Teach. Stop keeps the program counter; E-stop
+  aborts the program.

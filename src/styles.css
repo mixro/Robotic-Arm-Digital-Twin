@@ -179,7 +179,7 @@ select:focus-visible {
 main {
   display: grid;
   grid-template-columns: 300px minmax(0, 1fr) 312px;
-  grid-template-rows: minmax(0, 1fr) 232px;
+  grid-template-rows: minmax(0, 1fr) 270px;
   grid-template-areas: 'ctrl view mon' 'ctrl scen mon';
   min-height: 0;
 }
@@ -200,7 +200,7 @@ main {
   grid-area: scen;
   border-top: 1px solid var(--ln);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
   gap: 16px;
 }
 h2 {
@@ -704,4 +704,78 @@ td {
 }
 .posegrid input[aria-invalid='true'] {
   border-color: var(--red);
+}
+.program {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.prog-table {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+.prog-table td {
+  vertical-align: middle;
+}
+.prog-table tr {
+  cursor: pointer;
+}
+.prog-table tr.pc td {
+  background: rgba(255, 122, 26, 0.12);
+}
+.prog-table td:nth-child(2),
+.prog-table th:nth-child(2),
+.prog-table td:nth-child(3),
+.prog-table th:nth-child(3) {
+  text-align: left;
+}
+.prog-table select {
+  min-height: 28px;
+  padding: 2px 6px;
+}
+.prog-table .acts {
+  white-space: nowrap;
+  text-align: right;
+}
+.prog-table .empty {
+  text-align: left;
+  color: var(--q);
+  padding: 10px 4px;
+}
+.mini {
+  border: 1px solid var(--ln);
+  background: var(--pn2);
+  border-radius: 6px;
+  padding: 2px 7px;
+  margin-left: 3px;
+  cursor: pointer;
+  min-height: 26px;
+  font-size: 12px;
+}
+.mini:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.wp-tag {
+  display: inline-block;
+  transform: translate(8px, -18px);
+  background: rgba(15, 18, 21, 0.85);
+  border: 1px solid var(--ln);
+  color: var(--ink);
+  font-size: 11.5px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.wp-tag.next {
+  border-color: var(--or);
+  color: var(--or2);
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }

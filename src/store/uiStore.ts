@@ -14,12 +14,14 @@ interface UiStore {
   selectedJoint: number | null;
   showTrace: boolean;
   showFrames: boolean;
+  showPath: boolean;
   camera: { preset: CameraPreset; nonce: number };
   toast: Toast | null;
   selectPart: (part: PartId | null, joint?: number | null) => void;
   selectJoint: (joint: number) => void;
   toggleTrace: () => void;
   toggleFrames: () => void;
+  togglePath: () => void;
   setCamera: (preset: CameraPreset) => void;
   showToast: (message: string, kind?: Toast['kind']) => void;
 }
@@ -31,6 +33,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   selectedJoint: null,
   showTrace: true,
   showFrames: false,
+  showPath: true,
   camera: { preset: 'iso', nonce: 0 },
   toast: null,
   selectPart: (part, joint) =>
@@ -41,6 +44,7 @@ export const useUiStore = create<UiStore>()((set) => ({
   selectJoint: (joint) => set({ selectedJoint: joint }),
   toggleTrace: () => set((s) => ({ showTrace: !s.showTrace })),
   toggleFrames: () => set((s) => ({ showFrames: !s.showFrames })),
+  togglePath: () => set((s) => ({ showPath: !s.showPath })),
   setCamera: (preset) => set((s) => ({ camera: { preset, nonce: s.camera.nonce + 1 } })),
   showToast: (message, kind = 'error') => set({ toast: { id: ++toastId, message, kind } }),
 }));

@@ -39,6 +39,38 @@ function ControllerCard() {
   );
 }
 
+function MotionCard() {
+  const motion = useRobotStore((s) => s.activeMotion);
+  const profile = useRobotStore((s) => s.profile);
+  const progress = useThrottledRobot((s) => s.motionProgress, 15);
+  const kind = motion
+    ? motion.kind === 'linear'
+      ? 'LIN (straight line)'
+      : 'PTP (joint space)'
+    : 'Idle';
+  return (
+    <Card title="Motion">
+      <dl className="kv">
+        <dt>Active move</dt>
+        <dd>{kind}</dd>
+        <dt>Profile</dt>
+        <dd>{(motion?.plan.profile ?? profile) === 'scurve' ? 'S-curve' : 'Trapezoid'}</dd>
+        <dt>Duration</dt>
+        <dd>{motion ? `${fmt(motion.plan.duration, 2)} s` : '–'}</dd>
+        {motion?.kind === 'linear' && (
+          <>
+            <dt>Path length</dt>
+            <dd>{fmt(motion.plan.lengthMm, 0)} mm</dd>
+          </>
+        )}
+      </dl>
+      <div className="bar" style={{ marginTop: 8 }} title="Progress">
+        <i style={{ width: `${(motion ? progress : 0) * 100}%`, background: 'var(--or)' }} />
+      </div>
+    </Card>
+  );
+}
+
 function TcpReadout() {
   const position = useThrottledRobot((s) => s.tcp.position);
   const orientation = useThrottledRobot((s) => s.tcp.orientation);
@@ -186,6 +218,7 @@ export function EngineeringMonitor() {
     <aside className="panel" id="mon" aria-label="Engineering monitor">
       <ControllerCard />
       <TcpReadout />
+      <MotionCard />
       <JointTable />
       <ComponentInspector />
     </aside>

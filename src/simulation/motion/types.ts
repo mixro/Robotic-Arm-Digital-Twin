@@ -1,3 +1,6 @@
+import type { ProfileKind } from '../trajectory/profiles';
+import type { MotionType } from './program';
+
 export type OperatingMode = 'manual' | 'teach' | 'auto' | 'simulation';
 export type ControllerState = 'ready' | 'moving' | 'paused' | 'estop' | 'fault';
 export type EventLevel = 'info' | 'warn' | 'error';
@@ -27,8 +30,20 @@ export type RobotCommand =
       type: 'MOVE_TO_POSE';
       position: [number, number, number];
       orientation: [number, number, number];
+      /** PTP (default) or LIN. */
+      motion?: MotionType;
       label?: string;
     }
+  | { type: 'SET_PROFILE'; profile: ProfileKind }
+  | { type: 'TEACH_SAVE' }
+  | { type: 'TEACH_TOUCHUP'; instructionId: string }
+  | { type: 'PROGRAM_SET_MOTION'; instructionId: string; motion: MotionType }
+  | { type: 'PROGRAM_MOVE'; instructionId: string; offset: -1 | 1 }
+  | { type: 'PROGRAM_DELETE'; instructionId: string }
+  | { type: 'PROGRAM_SELECT'; index: number }
+  | { type: 'GO_TO_INSTRUCTION'; instructionId: string }
+  | { type: 'RUN_PROGRAM' }
+  | { type: 'STEP_PROGRAM' }
   | { type: 'HOME' }
   | { type: 'READY' }
   | { type: 'GRIPPER'; action: 'open' | 'close' }

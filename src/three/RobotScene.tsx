@@ -4,7 +4,9 @@ import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
 import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET } from './CameraRig';
 import { RobotModel } from './RobotModel';
+import { PlannedPath } from './overlays/PlannedPath';
 import { TcpTrace } from './overlays/TcpTrace';
+import { WaypointMarkers } from './overlays/WaypointMarkers';
 import { WorldAxes } from './overlays/WorldAxes';
 
 /** Advances the simulation once per rendered frame (fixed 1 ms steps inside). */
@@ -59,6 +61,8 @@ export function RobotScene() {
         <WorldAxes />
         <RobotModel def={def} />
         <TcpTrace />
+        <PlannedPath />
+        <WaypointMarkers />
       </group>
       <OrbitControls makeDefault target={CAMERA_TARGET} enableDamping />
       <CameraRig />

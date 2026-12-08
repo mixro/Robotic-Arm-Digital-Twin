@@ -8,8 +8,29 @@ export function PoseAndSpeed() {
   const zero = useRobotStore((s) => s.definition.poses.zero);
   const speed = useRobotStore((s) => s.speedOverride);
   const state = useRobotStore((s) => s.state);
+  const profile = useRobotStore((s) => s.profile);
   return (
     <Card title="Poses and motion">
+      <div className="row spread" style={{ marginBottom: 8 }}>
+        <span className="lab">Profile</span>
+        <div className="seg small" role="group" aria-label="Motion profile">
+          {(
+            [
+              ['scurve', 'S-curve'],
+              ['trapezoid', 'Trapezoid'],
+            ] as const
+          ).map(([k, label]) => (
+            <button
+              key={k}
+              className={profile === k ? 'on' : ''}
+              aria-pressed={profile === k}
+              onClick={() => command({ type: 'SET_PROFILE', profile: k })}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="row">
         <button className="btn" onClick={() => command({ type: 'HOME' })}>
           Home

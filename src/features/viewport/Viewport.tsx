@@ -31,7 +31,8 @@ function Toast() {
 
 export function Viewport() {
   const def = useRobotStore((s) => s.definition);
-  const { showTrace, showFrames, toggleTrace, toggleFrames, setCamera } = useUiStore();
+  const { showTrace, showFrames, showPath, toggleTrace, toggleFrames, togglePath, setCamera } =
+    useUiStore();
   return (
     <section id="view" aria-label="3D simulation viewport">
       <Suspense fallback={<p className="hud">Loading 3D scene…</p>}>
@@ -52,6 +53,13 @@ export function Viewport() {
           onClick={toggleTrace}
         >
           Trace
+        </button>
+        <button
+          className={`btn${showPath ? ' on' : ''}`}
+          aria-pressed={showPath}
+          onClick={togglePath}
+        >
+          Path
         </button>
         <button
           className={`btn${showFrames ? ' on' : ''}`}

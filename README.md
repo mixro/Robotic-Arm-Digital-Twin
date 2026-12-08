@@ -23,6 +23,18 @@ Requires Node 20 or newer.
 
 ## What works now
 
+### Milestone 3: motion control and trajectories
+
+- PTP (joint-space) and LIN (straight-line) moves with S-curve or trapezoidal velocity profiles
+- Every move respects joint velocity and acceleration limits; LIN moves also respect Cartesian
+  speed limits and are checked along the whole path before they start (stretched if a joint
+  would go too fast near a singularity, refused if the line leaves the workspace)
+- Teach mode: save points, touch them up, reorder, switch PTP/LIN, delete
+- Program execution: Run (Auto/Simulation), Step (also in Teach), Pause, Resume, Stop, with
+  cycle time and TCP path length; a sample rectangle program is loaded at start
+- Dashed preview of the planned TCP path and labelled waypoint frames in 3D
+- Move to a typed pose as PTP or LIN
+
 ### Milestone 2: inverse kinematics
 
 - Analytic geometric Jacobian and manipulability (distance from a singularity) shown live
@@ -56,8 +68,8 @@ src/
   data/robots/          RobotDefinition: joints, limits, link visuals, poses
   simulation/           pure TypeScript engine (no React, no Three.js)
     kinematics/         forward and inverse kinematics, Jacobian, joint limits
-    trajectory/         synchronised trapezoidal joint moves
-    motion/             command validation and operating-state machine
+    trajectory/         S-curve and trapezoid profiles, joint (PTP) and linear (LIN) moves
+    motion/             commands, operating-state machine, teach points and programs
     clock/              fixed-step (1 ms) simulation clock
   store/                Zustand stores (robot state, UI state)
   three/                scene, robot model, gripper, overlays
@@ -71,8 +83,8 @@ tests/                  Vitest unit tests
 | --- | --- | --- |
 | M1 | Realistic 3D robot, joint control, FK, limits, inspector, gripper | Done |
 | M2 | Inverse kinematics, Cartesian jog, move to pose | Done |
-| M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Next |
-| M4 | Pick-and-place workcell, object attachment, sequences | Planned |
+| M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Done |
+| M4 | Pick-and-place workcell, object attachment, sequences | Next |
 | M5 | Fault injection, collision checking, workspace view, motion graphs | Planned |
 | M6 | Multiple robots in a shared cell | Planned |
 
