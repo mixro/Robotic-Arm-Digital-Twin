@@ -4,6 +4,7 @@ import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
 import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET } from './CameraRig';
 import { RobotModel } from './RobotModel';
+import { Workcell } from './Workcell';
 import { PlannedPath } from './overlays/PlannedPath';
 import { TcpTrace } from './overlays/TcpTrace';
 import { WaypointMarkers } from './overlays/WaypointMarkers';
@@ -60,6 +61,7 @@ export function RobotScene() {
       <group rotation={[-Math.PI / 2, 0, 0]} scale={0.001}>
         <WorldAxes />
         <RobotModel def={def} />
+        <Workcell />
         <TcpTrace />
         <PlannedPath />
         <WaypointMarkers />

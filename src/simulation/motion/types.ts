@@ -47,6 +47,10 @@ export type RobotCommand =
   | { type: 'HOME' }
   | { type: 'READY' }
   | { type: 'GRIPPER'; action: 'open' | 'close' }
+  /** Put every part back on its start station and rewind the sequence. */
+  | { type: 'WORKCELL_RESET' }
+  | { type: 'SCENARIO_RUN' }
+  | { type: 'SCENARIO_STEP' }
   | { type: 'SET_SPEED'; value: number }
   | { type: 'SET_MODE'; mode: OperatingMode }
   | { type: 'PAUSE' }

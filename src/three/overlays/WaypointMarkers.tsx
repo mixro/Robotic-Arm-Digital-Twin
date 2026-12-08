@@ -26,11 +26,11 @@ const toMatrix4 = (m: Mat4) =>
     ]),
   );
 
-/** Taught points: a small tool frame and a name tag at each waypoint. */
+/** Taught points: a small tool frame and a name tag at each waypoint (Program tab only). */
 export function WaypointMarkers() {
   const waypoints = useRobotStore((s) => s.waypoints);
   const program = useRobotStore((s) => s.program);
-  const visible = useUiStore((s) => s.showPath);
+  const visible = useUiStore((s) => s.showPath && s.jobTab === 'program');
   if (!visible) return null;
   const nextId = program.instructions[program.index]?.waypointId;
   return (

@@ -79,3 +79,22 @@ treating the model as accurate.
   PTP instructions go to the joint configuration; LIN instructions go to the pose. Run needs
   Auto or Simulation mode; Step also works in Teach. Stop keeps the program counter; E-stop
   aborts the program.
+
+## Pick-and-place workcell (Milestone 4)
+
+- `types/workcell.ts` and `data/workcells/pick-place-cell.ts` describe stations (footprint and
+  height) and parts (cube size, mass, start station) in the robot frame.
+- `simulation/workcell/objects.ts` keeps each part as a resting world pose, or, while held, as a
+  fixed transform relative to the TCP (`grasp = inverse(tcp) * part`). The rendered part pose is
+  `tcp * grasp`, so a held part follows every motion exactly with no extra state.
+- Gripping is owned by the controller. Closing looks for a free part whose centre is within
+  `graspToleranceMm` of the TCP; the fingers stop at the part width and the part is attached
+  when they arrive. Opening detaches it and settles it upright on the highest surface under its
+  centre (a stand top or the floor); a drop of more than 5 mm is logged as a warning.
+- `simulation/workcell/pickPlace.ts` plans one cycle from the part's current station to the
+  other one: tool pointing down, LIN for the vertical approach, lift, lower and retract, PTP
+  for the transfers. The controller runs the steps as a sequencer: a move step completes when
+  the motion ends, a gripper step when the fingers arrive, and a grip step fails if nothing was
+  gripped. Run, Step, Pause, Resume, Stop and E-stop follow the same rules as programs, and a
+  program and the sequence never run at the same time.
+- Collision checking between the arm, the part and the stands is not modelled yet (Milestone 5).

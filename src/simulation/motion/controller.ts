@@ -1,7 +1,10 @@
 import { DEMO_POINTS, DEMO_PROGRAM } from '../../data/programs/demo';
+import { pickPlaceCell } from '../../data/workcells/pick-place-cell';
 import type { RobotDefinition } from '../../types/robot';
+import type { WorkcellDefinition } from '../../types/workcell';
 import {
   getPosition,
+  invertRigid,
   multiply,
   norm,
   poseFromXyzAbc,
@@ -23,6 +26,19 @@ import {
   type JointMotionPlan,
   type ProfileKind,
 } from '../trajectory/profiles';
+import {
+  createObjects,
+  graspCandidate,
+  objectPose,
+  restingPose,
+  startPose,
+  stationOf,
+  supportUnder,
+  yawOf,
+  type WorkObjectSnapshot,
+  type WorkObjectState,
+} from '../workcell/objects';
+import { planPickAndPlace, type ScenarioStep, type StepStatus } from '../workcell/pickPlace';
 import type { MotionType, ProgramInstruction, ProgramState, Waypoint } from './program';
 import type {
   CartesianAxis,
@@ -68,6 +84,36 @@ export interface ProgramSnapshot {
   lastCycle: ProgramState['lastCycle'];
 }
 
+export interface ScenarioSnapshot {
+  name: string;
+  route: string;
+  steps: ScenarioStep[];
+  status: StepStatus[];
+  index: number;
+  running: boolean;
+  single: boolean;
+  cycleSeconds: number;
+  cycles: number;
+  lastCycle: { seconds: number; pathLengthMm: number } | null;
+  error: string | null;
+}
+
+interface ScenarioState {
+  route: string;
+  steps: ScenarioStep[];
+  status: StepStatus[];
+  index: number;
+  running: boolean;
+  single: boolean;
+  /** The current step's action has been started and is waiting to complete. */
+  started: boolean;
+  cycleStart: number;
+  pathLengthMm: number;
+  cycles: number;
+  lastCycle: { seconds: number; pathLengthMm: number } | null;
+  error: string | null;
+}
+
 export interface ControllerSnapshot {
   q: number[];
   qd: number[];
@@ -84,6 +130,11 @@ export interface ControllerSnapshot {
   lastIk: IkStatus | null;
   waypoints: Waypoint[];
   program: ProgramSnapshot;
+  workcell: WorkcellDefinition;
+  objects: WorkObjectSnapshot[];
+  /** Part held by the gripper, if any. */
+  payload: { name: string; massKg: number } | null;
+  scenario: ScenarioSnapshot;
   simTime: number;
   events: ControllerEvent[];
 }
@@ -130,6 +181,24 @@ export class RobotController {
     lastCycle: null,
   };
   private lastTcp: number[] | null = null;
+  readonly workcell: WorkcellDefinition;
+  private objects: WorkObjectState[];
+  /** Part the closing gripper is closing on; attached when the fingers reach it. */
+  private pendingGrasp: WorkObjectState | null = null;
+  private scenario: ScenarioState = {
+    route: '',
+    steps: [],
+    status: [],
+    index: 0,
+    running: false,
+    single: false,
+    started: false,
+    cycleStart: 0,
+    pathLengthMm: 0,
+    cycles: 0,
+    lastCycle: null,
+    error: null,
+  };
   private nextId = 0;
   private simTime = 0;
   private events: ControllerEvent[] = [];
@@ -138,13 +207,16 @@ export class RobotController {
 
   constructor(
     def: RobotDefinition,
-    options: { initialDeg?: number[]; demoProgram?: boolean } = {},
+    options: { initialDeg?: number[]; demoProgram?: boolean; workcell?: WorkcellDefinition } = {},
   ) {
     this.def = def;
+    this.workcell = options.workcell ?? pickPlaceCell;
+    this.objects = createObjects(this.workcell);
     this.q = degArrayToRad(options.initialDeg ?? def.poses.home);
     this.qd = this.q.map(() => 0);
     this.gripper = { opening: def.gripper.strokeMm, target: def.gripper.strokeMm };
     if (options.demoProgram !== false) this.loadDemoProgram();
+    this.planScenario();
     this.log('info', 'Controller ready. Robot at home.');
   }
 
@@ -182,6 +254,12 @@ export class RobotController {
         cycleSeconds: p.running ? this.simTime - p.cycleStart : (p.lastCycle?.seconds ?? 0),
         lastCycle: p.lastCycle,
       },
+      workcell: this.workcell,
+      objects: this.objectSnapshots(),
+      payload: this.heldObject()
+        ? { name: this.heldObject()!.def.name, massKg: this.heldObject()!.def.massKg }
+        : null,
+      scenario: this.scenarioSnapshot(),
       simTime: this.simTime,
       events: this.events,
     };
@@ -214,14 +292,20 @@ export class RobotController {
         Math.abs(diff) <= step
           ? this.gripper.target
           : this.gripper.opening + Math.sign(diff) * step;
+      if (this.gripper.opening === this.gripper.target) this.gripperArrived();
     }
 
     this.qd = this.q.map((v, i) => (v - prev[i]) / dt);
-    if (this.program.running) {
+    if (this.program.running || this.scenario.running) {
       const p = forwardKinematics(this.def, this.q).position;
-      if (this.lastTcp) this.program.pathLengthMm += norm(sub(p, this.lastTcp as typeof p));
+      if (this.lastTcp) {
+        const d = norm(sub(p, this.lastTcp as typeof p));
+        if (this.program.running) this.program.pathLengthMm += d;
+        else this.scenario.pathLengthMm += d;
+      }
       this.lastTcp = p;
     }
+    if (this.scenario.running) this.stepScenario();
     const busy =
       this.motion !== null ||
       this.jog !== null ||
@@ -239,6 +323,7 @@ export class RobotController {
         if (this.state === 'estop') return { ok: true };
         this.haltAll();
         this.gripper.target = this.gripper.opening;
+        this.pendingGrasp = null;
         this.qd = this.q.map(() => 0);
         this.state = 'estop';
         this.log('error', 'EMERGENCY STOP: motion halted and active command discarded.');
@@ -263,7 +348,12 @@ export class RobotController {
         return { ok: true };
 
       case 'SET_MODE':
-        if (this.state === 'moving' || this.state === 'paused' || this.program.running) {
+        if (
+          this.state === 'moving' ||
+          this.state === 'paused' ||
+          this.program.running ||
+          this.scenario.running
+        ) {
           return { ok: false, reason: 'Stop the robot before changing mode.' };
         }
         if (this.state === 'estop') return ESTOP_REFUSAL;
@@ -288,8 +378,10 @@ export class RobotController {
       case 'STOP':
         if (this.state === 'estop') return { ok: true };
         if (this.program.running) this.log('info', 'Program stopped.');
+        if (this.scenario.running) this.log('info', 'Pick-and-place sequence stopped.');
         this.haltAll();
         this.gripper.target = this.gripper.opening;
+        this.pendingGrasp = null;
         this.state = 'ready';
         this.log('info', 'Motion stopped.');
         return { ok: true };
@@ -397,10 +489,65 @@ export class RobotController {
       case 'GRIPPER': {
         if (this.state === 'estop') return ESTOP_REFUSAL;
         if (this.state === 'paused') return { ok: false, reason: 'Controller paused.' };
-        this.gripper.target = cmd.action === 'open' ? this.def.gripper.strokeMm : 0;
-        this.state = 'moving';
-        this.log('info', `Gripper ${cmd.action === 'open' ? 'opening' : 'closing'}.`);
+        const denied = this.checkProgramIdle();
+        if (denied) return denied;
+        this.actuateGripper(cmd.action);
         return { ok: true };
+      }
+
+      // ---- workcell and pick-and-place sequence
+      case 'WORKCELL_RESET': {
+        if (this.state === 'estop') return ESTOP_REFUSAL;
+        const denied = this.checkIdle() ?? this.checkProgramIdle();
+        if (denied) return denied;
+        this.pendingGrasp = null;
+        this.objects = this.objects.map((o) => ({
+          ...o,
+          pose: startPose(this.workcell, o.def),
+          grasp: null,
+        }));
+        this.scenario.index = 0;
+        this.scenario.error = null;
+        this.planScenario();
+        this.log('info', 'Workcell reset: parts back on their start stations.');
+        return { ok: true };
+      }
+
+      case 'SCENARIO_RUN':
+      case 'SCENARIO_STEP': {
+        if (this.state === 'estop') return ESTOP_REFUSAL;
+        const single = cmd.type === 'SCENARIO_STEP';
+        const allowed: OperatingMode[] = single
+          ? ['teach', 'auto', 'simulation']
+          : ['auto', 'simulation'];
+        if (!allowed.includes(this.mode)) {
+          return {
+            ok: false,
+            reason: single
+              ? 'Stepping the sequence needs Teach, Auto or Simulation mode.'
+              : 'Running the sequence needs Auto or Simulation mode.',
+          };
+        }
+        const denied = this.checkIdle() ?? this.checkProgramIdle();
+        if (denied) return denied;
+        if (this.state === 'paused')
+          return { ok: false, reason: 'Controller paused. Resume or stop first.' };
+        const sc = this.scenario;
+        if (sc.index >= sc.steps.length) sc.index = 0;
+        if (sc.index === 0) {
+          const planned = this.planScenario();
+          if (!planned.ok) return planned;
+          sc.cycleStart = this.simTime;
+          sc.pathLengthMm = 0;
+          this.log('info', `Pick-and-place cycle started: ${sc.route}.`);
+        }
+        sc.error = null;
+        sc.running = true;
+        sc.single = single;
+        this.lastTcp = null;
+        const r = this.startScenarioStep();
+        if (!r.ok) this.failScenario(r.reason);
+        return r;
       }
 
       // ---- teach and program
@@ -559,8 +706,11 @@ export class RobotController {
     const s = sampleLinearMove(m.plan, this.motionTime);
     const ik = solveIK(this.def, s.pose, this.q, TRACKING_IK);
     if (!ik.ok) {
-      this.log('error', `Linear move aborted at ${Math.round(s.s * 100)}%: ${ik.message}`);
+      const reason = `Linear move aborted at ${Math.round(s.s * 100)}%: ${ik.message}`;
+      this.log('error', reason);
+      const inScenario = this.scenario.running;
       this.haltAll();
+      if (inScenario) this.failScenario(reason);
       return;
     }
     this.q = ik.q;
@@ -704,6 +854,12 @@ export class RobotController {
     this.jog = null;
     this.cartJog = null;
     this.program.running = false;
+    if (this.scenario.running) {
+      this.scenario.running = false;
+      this.scenario.started = false;
+      if (this.scenario.status[this.scenario.index] === 'active')
+        this.scenario.status[this.scenario.index] = 'pending';
+    }
   }
 
   // ---------------------------------------------------------------- checks
@@ -732,7 +888,176 @@ export class RobotController {
 
   private checkProgramIdle(): CommandResult | null {
     if (this.program.running) return { ok: false, reason: 'A program is running. Stop it first.' };
+    if (this.scenario.running)
+      return { ok: false, reason: 'The pick-and-place sequence is running. Stop it first.' };
     return null;
+  }
+
+  // ---------------------------------------------------------------- workcell
+
+  private heldObject(): WorkObjectState | undefined {
+    return this.objects.find((o) => o.grasp);
+  }
+
+  private objectSnapshots(): WorkObjectSnapshot[] {
+    const tcp = forwardKinematics(this.def, this.q).tcp;
+    return this.objects.map((o) => ({
+      id: o.def.id,
+      name: o.def.name,
+      sizeMm: o.def.sizeMm,
+      massKg: o.def.massKg,
+      color: o.def.color,
+      pose: objectPose(o, tcp),
+      held: o.grasp !== null,
+      stationId: stationOf(this.workcell, o)?.id ?? null,
+    }));
+  }
+
+  /** Command the fingers. Closing stops on a part between the fingers; opening releases it. */
+  private actuateGripper(action: 'open' | 'close'): void {
+    if (action === 'open') {
+      this.pendingGrasp = null;
+      this.gripper.target = this.def.gripper.strokeMm;
+      this.releaseHeld();
+    } else {
+      const tcp = forwardKinematics(this.def, this.q).position;
+      const part = graspCandidate(this.workcell, this.objects, tcp);
+      this.pendingGrasp = part;
+      this.gripper.target = part ? Math.min(part.def.sizeMm, this.gripper.opening) : 0;
+      if (this.gripper.target === this.gripper.opening) this.gripperArrived();
+    }
+    this.state = 'moving';
+    this.log('info', `Gripper ${action === 'open' ? 'opening' : 'closing'}.`);
+  }
+
+  /** Fingers reached their target: attach the part they closed on. */
+  private gripperArrived(): void {
+    const part = this.pendingGrasp;
+    this.pendingGrasp = null;
+    if (!part) return;
+    const tcp = forwardKinematics(this.def, this.q).tcp;
+    const still = graspCandidate(this.workcell, this.objects, getPosition(tcp));
+    if (still !== part) return;
+    part.grasp = multiply(invertRigid(tcp), part.pose);
+    this.log('info', `${part.def.name} gripped (${part.def.massKg.toFixed(2)} kg payload).`);
+  }
+
+  /** Let go of the held part: it settles upright on the surface beneath it. */
+  private releaseHeld(): void {
+    const part = this.heldObject();
+    if (!part) return;
+    const pose = objectPose(part, forwardKinematics(this.def, this.q).tcp);
+    const [x, y, z] = getPosition(pose);
+    part.pose = restingPose(this.workcell, part.def, x, y, yawOf(pose));
+    part.grasp = null;
+    const support = supportUnder(this.workcell, x, y);
+    const drop = z - part.def.sizeMm / 2 - support.z;
+    const where = support.station ? support.station.name : 'the floor';
+    if (drop > 5) this.log('warn', `${part.def.name} dropped ${drop.toFixed(0)} mm onto ${where}.`);
+    else this.log('info', `${part.def.name} released on ${where}.`);
+  }
+
+  // ---------------------------------------------------------------- pick-and-place sequence
+
+  /** Plan the next cycle from where the part is now: to the other station. */
+  private planScenario(): CommandResult {
+    const sc = this.scenario;
+    const part = this.objects[0];
+    const fail = (reason: string): CommandResult => ({ ok: false, reason });
+    if (!part) return fail('The workcell has no parts.');
+    if (part.grasp)
+      return fail(`Release the ${part.def.name.toLowerCase()} or reset the workcell.`);
+    const from = stationOf(this.workcell, part);
+    if (!from)
+      return fail(`The ${part.def.name.toLowerCase()} is not on a stand. Reset the workcell.`);
+    const to = this.workcell.stations.find((s) => s.id !== from.id);
+    if (!to) return fail('The workcell needs a second station.');
+    const plan = planPickAndPlace(this.workcell, part, from, to);
+    sc.route = plan.route;
+    sc.steps = plan.steps;
+    sc.status = plan.steps.map(() => 'pending');
+    sc.index = 0;
+    return { ok: true };
+  }
+
+  private startScenarioStep(): CommandResult {
+    const sc = this.scenario;
+    const step = sc.steps[sc.index];
+    sc.status[sc.index] = 'active';
+    sc.started = true;
+    this.log('info', `Step ${sc.index + 1}: ${step.label}.`);
+    const a = step.action;
+    if (a.kind === 'gripper') {
+      this.actuateGripper(a.action);
+      return { ok: true };
+    }
+    if (a.kind === 'home') return this.startJointMove(degArrayToRad(this.def.poses.home));
+    if (a.motion === 'LIN') return this.startLinearMove(a.target);
+    const ik = this.solve(a.target, this.q, 150);
+    if (!ik.ok) return { ok: false, reason: ik.message };
+    return this.startJointMove(ik.q);
+  }
+
+  /** Called every tick while the sequence runs: advance when the current step is complete. */
+  private stepScenario(): void {
+    const sc = this.scenario;
+    if (!sc.started) return;
+    const step = sc.steps[sc.index];
+    const a = step.action;
+    const done =
+      a.kind === 'gripper' ? this.gripper.opening === this.gripper.target : this.motion === null;
+    if (!done) return;
+    if (a.kind === 'gripper' && a.expectPart && !this.heldObject()) {
+      this.failScenario('Gripper closed but no part was gripped.');
+      return;
+    }
+    sc.status[sc.index] = 'done';
+    sc.started = false;
+    sc.index++;
+    if (sc.index >= sc.steps.length) {
+      const seconds = this.simTime - sc.cycleStart;
+      sc.lastCycle = { seconds, pathLengthMm: sc.pathLengthMm };
+      sc.cycles++;
+      sc.running = false;
+      this.log(
+        'info',
+        `Pick-and-place cycle ${sc.cycles} complete in ${seconds.toFixed(2)} s, TCP path ${sc.pathLengthMm.toFixed(0)} mm.`,
+      );
+      // Keep the finished plan on show; the next Run re-plans from where the part is now.
+      return;
+    }
+    if (sc.single) {
+      sc.running = false;
+      return;
+    }
+    const r = this.startScenarioStep();
+    if (!r.ok) this.failScenario(r.reason);
+  }
+
+  private failScenario(reason: string): void {
+    const sc = this.scenario;
+    sc.status[sc.index] = 'error';
+    sc.running = false;
+    sc.started = false;
+    sc.error = `Step ${sc.index + 1} (${sc.steps[sc.index]?.label}): ${reason}`;
+    this.log('error', `Sequence stopped at ${sc.error}`);
+  }
+
+  private scenarioSnapshot(): ScenarioSnapshot {
+    const sc = this.scenario;
+    return {
+      name: 'Pick and place',
+      route: sc.route,
+      steps: sc.steps,
+      status: [...sc.status],
+      index: sc.index,
+      running: sc.running,
+      single: sc.single,
+      cycleSeconds: sc.running ? this.simTime - sc.cycleStart : (sc.lastCycle?.seconds ?? 0),
+      cycles: sc.cycles,
+      lastCycle: sc.lastCycle,
+      error: sc.error,
+    };
   }
 
   // ---------------------------------------------------------------- program helpers

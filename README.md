@@ -14,7 +14,7 @@ with Vite, React, TypeScript, Three.js (React Three Fiber) and Zustand.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # kinematics, limits, trajectory and controller tests
+npm test           # kinematics, trajectory, controller and pick-and-place tests
 npm run build      # type-check and production build
 npm run lint
 ```
@@ -22,6 +22,21 @@ npm run lint
 Requires Node 20 or newer.
 
 ## What works now
+
+### Milestone 4: pick-and-place workcell
+
+- Workcell with two stands and a 40 mm, 0.2 kg cube (`data/workcells/pick-place-cell.ts`)
+- Gripper physics: closing near a part stops the fingers on it and attaches it to the TCP;
+  opening releases it onto the surface below (stand top or floor), upright; the payload shows
+  in the monitor. This also works by hand in Manual mode (jog, close, carry, open)
+- Pick-and-place sequence of 10 steps: Initialize, Move above part, Approach, Grip and attach,
+  Lift, Move to destination, Lower, Release and detach, Retract, Return home. Vertical moves
+  are LIN, transfers are PTP
+- Run (Auto/Simulation), Step (also Teach), Pause, Resume, Stop, Reset cell; per-step status,
+  cycle time, cycle count and TCP path length. Each cycle is planned from where the cube is, so
+  repeated runs move it back and forth between the stands
+- Clear failures: a grip that closes on nothing, a blocked straight line or a cube left off the
+  stands stops the sequence with the step and the reason
 
 ### Milestone 3: motion control and trajectories
 
@@ -66,10 +81,12 @@ robot state; the 3D view and the panels only read it. See [docs/architecture.md]
 ```
 src/
   data/robots/          RobotDefinition: joints, limits, link visuals, poses
+  data/workcells/       WorkcellDefinition: stations and parts
   simulation/           pure TypeScript engine (no React, no Three.js)
     kinematics/         forward and inverse kinematics, Jacobian, joint limits
     trajectory/         S-curve and trapezoid profiles, joint (PTP) and linear (LIN) moves
     motion/             commands, operating-state machine, teach points and programs
+    workcell/           parts, grasp/release, pick-and-place sequence planning
     clock/              fixed-step (1 ms) simulation clock
   store/                Zustand stores (robot state, UI state)
   three/                scene, robot model, gripper, overlays
@@ -84,8 +101,8 @@ tests/                  Vitest unit tests
 | M1 | Realistic 3D robot, joint control, FK, limits, inspector, gripper | Done |
 | M2 | Inverse kinematics, Cartesian jog, move to pose | Done |
 | M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Done |
-| M4 | Pick-and-place workcell, object attachment, sequences | Next |
-| M5 | Fault injection, collision checking, workspace view, motion graphs | Planned |
+| M4 | Pick-and-place workcell, object attachment, sequences | Done |
+| M5 | Fault injection, collision checking, workspace view, motion graphs | Next |
 | M6 | Multiple robots in a shared cell | Planned |
 
 The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model

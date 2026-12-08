@@ -779,3 +779,48 @@ td {
   overflow: hidden;
   clip: rect(0 0 0 0);
 }
+
+/* ---- Milestone 4: jobs tabs and pick-and-place sequence */
+.jobs {
+  gap: 6px;
+}
+.jobs > .seg {
+  align-self: flex-start;
+}
+.jobs .program {
+  flex: 1 1 auto;
+}
+.prog-table td.detail {
+  text-align: left;
+  color: var(--q);
+}
+.st {
+  display: inline-block;
+  min-width: 58px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--ln);
+  color: var(--q);
+}
+.st-active {
+  color: var(--or);
+  border-color: var(--or);
+}
+.st-done {
+  color: #8fd18a;
+  border-color: #3f6b3c;
+}
+.st-error {
+  color: #ff6b6b;
+  border-color: #7a2e2e;
+}
+.seq-error {
+  margin: 0 0 6px;
+  padding: 6px 10px;
+  border: 1px solid #7a2e2e;
+  background: rgba(255, 80, 80, 0.08);
+  color: #ffb3b3;
+  border-radius: 6px;
+  font-size: 13px;
+}

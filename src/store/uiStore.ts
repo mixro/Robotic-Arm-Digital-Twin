@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { PartId } from '../types/robot';
 
 export type CameraPreset = 'iso' | 'front' | 'side' | 'top';
+export type JobTab = 'program' | 'pick-place';
 
 export interface Toast {
   id: number;
@@ -17,6 +18,8 @@ interface UiStore {
   showPath: boolean;
   camera: { preset: CameraPreset; nonce: number };
   toast: Toast | null;
+  jobTab: JobTab;
+  setJobTab: (tab: JobTab) => void;
   selectPart: (part: PartId | null, joint?: number | null) => void;
   selectJoint: (joint: number) => void;
   toggleTrace: () => void;
@@ -36,6 +39,8 @@ export const useUiStore = create<UiStore>()((set) => ({
   showPath: true,
   camera: { preset: 'iso', nonce: 0 },
   toast: null,
+  jobTab: 'pick-place',
+  setJobTab: (jobTab) => set({ jobTab }),
   selectPart: (part, joint) =>
     set((s) => ({
       selectedPart: part,

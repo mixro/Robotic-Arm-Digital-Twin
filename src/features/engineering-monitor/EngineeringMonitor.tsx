@@ -18,7 +18,14 @@ function ControllerCard() {
   const state = useRobotStore((s) => s.state);
   const opening = useThrottledRobot((s) => s.gripper.opening, 10);
   const stroke = useRobotStore((s) => s.definition.gripper.strokeMm);
-  const gripState = opening >= stroke - 0.5 ? 'Open' : opening <= 0.5 ? 'Closed' : 'Moving';
+  const payload = useRobotStore((s) => s.payload);
+  const gripState = payload
+    ? `Holding ${payload.name.toLowerCase()},`
+    : opening >= stroke - 0.5
+      ? 'Open'
+      : opening <= 0.5
+        ? 'Closed'
+        : 'Moving';
   return (
     <Card title="Controller">
       <dl className="kv">
@@ -29,7 +36,7 @@ function ControllerCard() {
         <dt>Active tool</dt>
         <dd>2-finger gripper</dd>
         <dt>Payload</dt>
-        <dd>0.00 kg</dd>
+        <dd>{payload ? `${payload.massKg.toFixed(2)} kg (${payload.name})` : '0.00 kg'}</dd>
         <dt>Gripper</dt>
         <dd>
           {gripState} {opening.toFixed(0)} mm

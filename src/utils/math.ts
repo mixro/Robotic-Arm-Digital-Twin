@@ -138,3 +138,16 @@ export function determinant(A: number[][]): number {
   }
   return det;
 }
+
+/** Inverse of a rigid transform (rotation + translation). */
+export function invertRigid(m: Mat4): Mat4 {
+  const r = [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]];
+  const t = [m[3], m[7], m[11]];
+  const out: Mat4 = [];
+  for (let i = 0; i < 3; i++) {
+    const row = r.slice(i * 3, i * 3 + 3);
+    out.push(...row, -(row[0] * t[0] + row[1] * t[1] + row[2] * t[2]));
+  }
+  out.push(0, 0, 0, 1);
+  return out;
+}
