@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { shallow } from 'zustand/shallow';
-import { CELL_LAYOUTS, singleRobotLayout } from '../data/workcells/handover-cell';
+import { CELL_LAYOUTS, handoverLayout } from '../data/workcells/handover-cell';
 import { illustrativeArm } from '../data/robots/illustrative-6axis';
 import { Cell, isCellWide, type HandoverJobSnapshot } from '../simulation/cell/cell';
 import { createFixedStepClock } from '../simulation/clock/fixedStepClock';
@@ -60,7 +60,8 @@ export interface RobotStore extends ControllerSnapshot {
   advance: (realDt: number) => void;
 }
 
-let cell = new Cell(singleRobotLayout, illustrativeArm);
+// Open on the two-robot cell; the single-robot cell is one click away (Cell switch).
+let cell = new Cell(handoverLayout, illustrativeArm);
 let active = cell.robots[0].id;
 const clock = createFixedStepClock(0.001);
 

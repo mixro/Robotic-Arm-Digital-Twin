@@ -32,6 +32,11 @@ export function HandoverPanel() {
     return s.cellDef.stations.find((st) => st.id === o.stationId)?.name ?? 'off the stands';
   }, 10);
   const zone = Object.entries(job.zones)[0];
+  // Each robot's leg of the job: the feeding robot to the table, the other from it.
+  const [stand1, table, stand2] = job.route.split(' → ');
+  const feeder = job.first ?? robots[0]?.name;
+  const legOf = (name: string) =>
+    name === feeder ? `${stand1} → ${table}` : `${table} → ${stand2}`;
 
   const run = (continuous: boolean) => {
     const r = runJob(continuous);
@@ -99,7 +104,7 @@ export function HandoverPanel() {
           <div key={r.id} className="prog-table">
             <table>
               <caption>
-                {r.name} <span className="lab">· {r.scenario.route || 'idle'}</span>
+                {r.name} <span className="lab">· {legOf(r.name)}</span>
                 {r.scenario.waitingFor && (
                   <span className="st st-waiting">waiting for {r.scenario.waitingFor.zone}</span>
                 )}

@@ -836,8 +836,10 @@ main.hide-bottom {
   --bottom-h: 0px;
 }
 /* The graphs need more height than the job tables. */
-main.tall-bottom {
-  --bottom-h: 380px;
+@media (min-height: 900px) {
+  main.tall-bottom {
+    --bottom-h: 380px;
+  }
 }
 main.hide-left #ctrl,
 main.hide-right #mon,
@@ -1125,4 +1127,13 @@ main.hide-bottom #scen {
 .robot-seg i.estop,
 .robot-seg i.fault {
   background: var(--red);
+}
+
+.cellswitch {
+  background: rgba(23, 27, 32, 0.85);
+}
+.cellswitch button.on {
+  background: var(--or);
+  color: #1a0d03;
+  font-weight: 600;
 }

@@ -1,6 +1,7 @@
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
 import { useUiStore } from '../../store/uiStore';
+import { APP_VERSION } from '../../version';
 import type { ControllerState, OperatingMode } from '../../simulation/motion/types';
 
 const MODES: { id: OperatingMode; label: string }[] = [
@@ -43,7 +44,7 @@ export function StatusBar() {
         <div>
           <b>Robotic Arm Digital Twin</b>
           <small>
-            {def.name} · {def.disclaimer}
+            {def.name} · {def.disclaimer} · v{APP_VERSION}
           </small>
         </div>
       </div>

@@ -79,8 +79,37 @@ function PanelToggles() {
   );
 }
 
+/** Always-visible switch between the one-robot and the two-robot cell. */
+function CellSwitch() {
+  const layoutId = useRobotStore((s) => s.layout.id);
+  const loadLayout = useRobotStore((s) => s.loadLayout);
+  const showToast = useUiStore((s) => s.showToast);
+  const options = [
+    { id: 'single', label: 'One robot' },
+    { id: 'handover', label: 'Two robots' },
+  ];
+  return (
+    <div className="seg small cellswitch" role="group" aria-label="Cell">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          className={layoutId === o.id ? 'on' : ''}
+          aria-pressed={layoutId === o.id}
+          onClick={() => {
+            const r = loadLayout(o.id);
+            if (!r.ok) showToast(r.reason);
+          }}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Viewport() {
   const def = useRobotStore((s) => s.definition);
+  const robotCount = useRobotStore((s) => s.robots.length);
   const {
     showTrace,
     showFrames,
@@ -98,10 +127,14 @@ export function Viewport() {
         <RobotScene />
       </Suspense>
       <div className="hud">
-        Illustrative model · about {def.reachMm} mm reach · drag to orbit, click a part to inspect
+        Illustrative model · about {def.reachMm} mm reach ·{' '}
+        {robotCount > 1
+          ? `${robotCount} robots, click one to select it · drag to orbit`
+          : 'drag to orbit, click a part to inspect'}
       </div>
       <div className="vbar">
         <PanelToggles />
+        <CellSwitch />
         <div className="tools">
           {PRESETS.map((p) => (
             <button key={p.id} className="btn" onClick={() => setCamera(p.id)}>

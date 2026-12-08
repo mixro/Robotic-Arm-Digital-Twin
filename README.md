@@ -25,8 +25,9 @@ Requires Node 20 or newer.
 
 ### Milestone 6: multi-robot cell
 
-- Pick a cell from the job panel: the single-robot pick-and-place cell, or the two-robot
-  handover cell where Robot B stands 1100 mm away facing Robot A
+- The app opens on the two-robot handover cell: Robot B stands 1100 mm away facing Robot A.
+  Switch between **One robot** and **Two robots** at the top right of the 3D view (or with
+  the cell picker in the Pick & place tab). The status bar shows the version (v0.6.1)
 - Handover job: Robot A brings the cube from Stand A to the shared handover table, Robot B
   takes it on to Stand B; the next cycle goes back the other way. Run one cycle or run
   continuously. Both robots' sequences are shown side by side
