@@ -28,3 +28,8 @@ export function recordSample(t: number, q: number[], qd: number[]): void {
 }
 
 export const motionHistory = (): readonly MotionSample[] => samples;
+
+/** Forget the record, e.g. when another robot is selected. */
+export function clearHistory(): void {
+  samples.length = 0;
+}

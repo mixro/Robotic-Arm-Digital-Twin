@@ -23,6 +23,12 @@ export function StatusBar() {
   const mode = useRobotStore((s) => s.mode);
   const state = useRobotStore((s) => s.state);
   const simTime = useThrottledRobot((s) => s.simTime, 10);
+  const robots = useThrottledRobot(
+    (s) => s.robots.map((r) => ({ id: r.id, name: r.name, state: r.state })),
+    8,
+  );
+  const active = useRobotStore((s) => s.activeRobot);
+  const selectRobot = useRobotStore((s) => s.selectRobot);
   const command = useCommand();
   const showToast = useUiStore((s) => s.showToast);
 
@@ -53,6 +59,22 @@ export function StatusBar() {
           </button>
         ))}
       </div>
+      {robots.length > 1 && (
+        <div className="seg robot-seg" role="group" aria-label="Selected robot">
+          {robots.map((r) => (
+            <button
+              key={r.id}
+              className={active === r.id ? 'on' : ''}
+              aria-pressed={active === r.id}
+              title={`${r.name}: ${STATE_LABEL[r.state]}. Panels show the selected robot.`}
+              onClick={() => selectRobot(r.id)}
+            >
+              <i className={r.state} />
+              {r.name}
+            </button>
+          ))}
+        </div>
+      )}
       <span className={`pill ${state}`} role="status">
         <i />
         {STATE_LABEL[state]}

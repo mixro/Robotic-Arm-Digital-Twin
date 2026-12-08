@@ -14,7 +14,7 @@ with Vite, React, TypeScript, Three.js (React Three Fiber) and Zustand.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test           # kinematics, trajectory, controller, pick-and-place and safety tests
+npm test           # kinematics, motion, pick-and-place, safety and multi-robot tests
 npm run build      # type-check and production build
 npm run lint
 ```
@@ -22,6 +22,19 @@ npm run lint
 Requires Node 20 or newer.
 
 ## What works now
+
+### Milestone 6: multi-robot cell
+
+- Pick a cell from the job panel: the single-robot pick-and-place cell, or the two-robot
+  handover cell where Robot B stands 1100 mm away facing Robot A
+- Handover job: Robot A brings the cube from Stand A to the shared handover table, Robot B
+  takes it on to Stand B; the next cycle goes back the other way. Run one cycle or run
+  continuously. Both robots' sequences are shown side by side
+- Zone interlock: steps at the shared table must own its zone first, so a robot waits
+  ("waiting for Handover table, Robot A is inside") until the other has retracted
+- Robot-to-robot collision checking on every 1 ms step stops both robots with E-101
+- Cell-wide mode switch, speed, Pause/Stop, E-stop and Reset; select a robot in the status bar
+  (or click it in 3D) to jog it, inspect it and see its monitor and graphs; one merged event log
 
 ### Milestone 5: safety, faults, workspace and motion graphs
 
@@ -104,13 +117,14 @@ robot state; the 3D view and the panels only read it. See [docs/architecture.md]
 ```
 src/
   data/robots/          RobotDefinition: joints, limits, link visuals, poses
-  data/workcells/       WorkcellDefinition: stations and parts
+  data/workcells/       stations and parts; cell layouts (robots, shared stations, job)
   simulation/           pure TypeScript engine (no React, no Three.js)
     kinematics/         forward and inverse kinematics, Jacobian, limits, workspace
     trajectory/         S-curve and trapezoid profiles, joint (PTP) and linear (LIN) moves
     motion/             commands, operating-state machine, teach points and programs
     workcell/           parts, grasp/release, pick-and-place sequence planning
     safety/             sphere-based collision checking, fault catalogue
+    cell/               multi-robot cell: shared world, zone interlock, handover job
     clock/              fixed-step (1 ms) simulation clock
   store/                Zustand stores (robot state, UI state)
   three/                scene, robot model, gripper, overlays
@@ -127,7 +141,7 @@ tests/                  Vitest unit tests
 | M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Done |
 | M4 | Pick-and-place workcell, object attachment, sequences | Done |
 | M5 | Fault injection, collision checking, workspace view, motion graphs | Done |
-| M6 | Multiple robots in a shared cell | Next |
+| M6 | Multiple robots in a shared cell | Done |
 
 The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model
 can replace `links[].visuals` later without changing the kinematics or the controller.

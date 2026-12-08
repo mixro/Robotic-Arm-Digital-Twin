@@ -28,9 +28,9 @@ const matrix = new Matrix4();
 /** One part; its pose (resting or carried by the gripper) is read from the store every frame. */
 function Part({ index }: { index: number }) {
   const ref = useRef<Mesh>(null);
-  const part = useRobotStore((s) => s.workcell.objects[index]);
+  const part = useRobotStore((s) => s.cellDef.objects[index]);
   useFrame(() => {
-    const o = useRobotStore.getState().objects[index];
+    const o = useRobotStore.getState().cellObjects[index];
     if (!ref.current || !o) return;
     // Mat4 is row-major, which is the argument order of Matrix4.set().
     matrix.set(...(o.pose as Parameters<Matrix4['set']>));
@@ -47,7 +47,7 @@ function Part({ index }: { index: number }) {
 
 /** Pick-and-place workcell: stands and parts. */
 export function Workcell() {
-  const cell = useRobotStore((s) => s.workcell);
+  const cell = useRobotStore((s) => s.cellDef);
   return (
     <group>
       {cell.stations.map((s) => (

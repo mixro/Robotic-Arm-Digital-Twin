@@ -32,3 +32,24 @@ export interface WorkcellDefinition {
   /** How close the TCP must be to a part's centre for the closing gripper to grasp it. */
   graspToleranceMm: number;
 }
+
+/** Where a robot's base stands in the cell. Yaw is limited to quarter turns. */
+export interface RobotPlacement {
+  id: string;
+  name: string;
+  /** Base origin on the floor, world mm. */
+  position: [number, number];
+  yawDeg: 0 | 90 | 180 | 270;
+}
+
+/** A complete cell: stations and parts, the robots in it, and the job it runs. */
+export interface CellLayout {
+  id: string;
+  name: string;
+  description: string;
+  workcell: WorkcellDefinition;
+  robots: RobotPlacement[];
+  /** Stations more than one robot works at; entering them needs the zone interlock. */
+  sharedStations: string[];
+  job: 'pick-place' | 'handover';
+}

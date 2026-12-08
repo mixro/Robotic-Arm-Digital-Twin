@@ -2,16 +2,25 @@ import type { StepStatus } from '../../simulation/workcell/pickPlace';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
 import { fmt } from '../../utils/units';
+import { CellPicker } from './CellPicker';
+import { HandoverPanel } from './HandoverPanel';
 
 const STATUS_LABEL: Record<StepStatus, string> = {
   pending: 'Pending',
+  waiting: 'Waiting',
   active: 'Active',
   done: 'Done',
   error: 'Failed',
 };
 
-/** Pick-and-place sequence: scenario picker, run controls and per-step status. */
+/** The job of the selected cell: single-robot pick and place, or the two-robot handover. */
 export function ScenarioPanel() {
+  const job = useRobotStore((s) => s.layout.job);
+  return job === 'handover' ? <HandoverPanel /> : <PickPlacePanel />;
+}
+
+/** Pick-and-place sequence: cell picker, run controls and per-step status. */
+function PickPlacePanel() {
   const command = useCommand();
   const scenario = useThrottledRobot((s) => s.scenario, 12);
   const state = useRobotStore((s) => s.state);
@@ -39,13 +48,8 @@ export function ScenarioPanel() {
     <section className="program">
       <div className="row spread">
         <label className="row" style={{ gap: 8 }}>
-          <span className="sr">Scenario</span>
-          <select aria-label="Scenario" defaultValue="pick-place" disabled={scenario.running}>
-            <option value="pick-place">Pick and place: single cube</option>
-            <option value="handover" disabled>
-              Two-robot handover (Milestone 6)
-            </option>
-          </select>
+          <span className="sr">Cell</span>
+          <CellPicker disabled={scenario.running} />
           <span className="lab">{scenario.route}</span>
         </label>
         <span className="lab">

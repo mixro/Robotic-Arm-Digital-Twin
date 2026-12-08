@@ -14,16 +14,30 @@ import { TcpMarker } from './overlays/TcpMarker';
  * the pivot, then rotate about the joint axis), the same convention as forward kinematics.
  * Joint angles are read from the store every frame without React re-renders.
  */
-export function RobotModel({ def }: { def: RobotDefinition }) {
+export function RobotModel({
+  def,
+  robotId,
+  active,
+  onActivate,
+}: {
+  def: RobotDefinition;
+  robotId: string;
+  /** The selected robot: its parts highlight when picked. */
+  active: boolean;
+  onActivate: () => void;
+}) {
   const joints = useRef<Group[]>([]);
   const showFrames = useUiStore((s) => s.showFrames);
 
   useFrame(() => {
-    applyJointAngles(def, joints.current, useRobotStore.getState().q);
+    const r = useRobotStore.getState().robots.find((x) => x.id === robotId);
+    if (r) applyJointAngles(def, joints.current, r.q);
   });
 
   const linksAt = (index: number) =>
-    def.links.filter((l) => l.attachedTo === index).map((l) => <LinkVisual key={l.id} link={l} />);
+    def.links
+      .filter((l) => l.attachedTo === index)
+      .map((l) => <LinkVisual key={l.id} link={l} active={active} onActivate={onActivate} />);
 
   const buildFrom = (i: number): ReactNode => {
     if (i >= def.joints.length) return null;
@@ -39,8 +53,8 @@ export function RobotModel({ def }: { def: RobotDefinition }) {
         {linksAt(i)}
         {isLast && (
           <>
-            <GripperFingers def={def} />
-            <TcpMarker offset={def.gripper.tcpOffset} />
+            <GripperFingers def={def} robotId={robotId} active={active} />
+            {active && <TcpMarker offset={def.gripper.tcpOffset} />}
           </>
         )}
         {buildFrom(i + 1)}

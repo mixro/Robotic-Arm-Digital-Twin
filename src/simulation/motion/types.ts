@@ -50,7 +50,8 @@ export type RobotCommand =
   | { type: 'GRIPPER'; action: 'open' | 'close' }
   /** Put every part back on its start station and rewind the sequence. */
   | { type: 'WORKCELL_RESET' }
-  | { type: 'SCENARIO_RUN' }
+  /** Run the pick-and-place sequence; from/to pick the route (station ids), restart rewinds. */
+  | { type: 'SCENARIO_RUN'; from?: string; to?: string; restart?: boolean }
   | { type: 'SCENARIO_STEP' }
   /** Simulate a fault for testing (joint index for per-joint faults). */
   | { type: 'INJECT_FAULT'; kind: InjectableFault; joint?: number }

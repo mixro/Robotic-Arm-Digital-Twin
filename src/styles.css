@@ -1064,3 +1064,65 @@ main.hide-bottom #scen {
   border-radius: 8px;
   font-size: 13px;
 }
+
+/* ---- Milestone 6: multi-robot cell */
+.dual {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.dual caption {
+  text-align: left;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 0 0 4px;
+  caption-side: top;
+}
+.dual caption .st {
+  margin-left: 8px;
+  font-weight: 400;
+}
+.dual td:nth-child(2) {
+  text-align: left;
+}
+.st-waiting {
+  color: var(--amb);
+  border-color: #6b5320;
+}
+.zone-tag {
+  margin-left: 6px;
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid #3a424c;
+  color: var(--q);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.zone-busy {
+  color: var(--amb);
+  font-weight: 500;
+}
+.robot-seg button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.robot-seg i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--grn);
+}
+.robot-seg i.moving {
+  background: var(--or);
+}
+.robot-seg i.paused {
+  background: var(--amb);
+}
+.robot-seg i.estop,
+.robot-seg i.fault {
+  background: var(--red);
+}

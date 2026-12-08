@@ -8,13 +8,15 @@ export type ScenarioAction =
   | { kind: 'home' }
   | { kind: 'gripper'; action: 'open' | 'close'; expectPart: boolean };
 
-export type StepStatus = 'pending' | 'active' | 'done' | 'error';
+export type StepStatus = 'pending' | 'waiting' | 'active' | 'done' | 'error';
 
 export interface ScenarioStep {
   id: string;
   label: string;
   detail: string;
   action: ScenarioAction;
+  /** Shared station this step moves into; the robot must own its zone first. */
+  zone?: string;
 }
 
 export interface ScenarioPlan {
@@ -43,6 +45,7 @@ export function planPickAndPlace(
   part: WorkObjectState,
   from: StationDefinition,
   destination: StationDefinition,
+  sharedStations: ReadonlySet<string> = new Set(),
 ): ScenarioPlan {
   const pick = getPosition(part.pose) as [number, number, number];
   const yaw = yawOf(part.pose);
@@ -110,5 +113,21 @@ export function planPickAndPlace(
     },
     { id: 'home', label: 'Return home', detail: 'PTP to Home', action: { kind: 'home' } },
   ];
+  // Steps that work at a shared station need its zone: picking (above, down, grip, up) and
+  // placing (arrive above, down, release, up). Transfers away and Home leave the zone.
+  const zoneOf: Record<string, string | undefined> = {
+    'above-pick': from.id,
+    approach: from.id,
+    grip: from.id,
+    lift: from.id,
+    transfer: destination.id,
+    lower: destination.id,
+    release: destination.id,
+    retract: destination.id,
+  };
+  for (const st of steps) {
+    const z = zoneOf[st.id];
+    if (z && sharedStations.has(z)) st.zone = z;
+  }
   return { route: `${from.name} → ${destination.name}`, steps };
 }

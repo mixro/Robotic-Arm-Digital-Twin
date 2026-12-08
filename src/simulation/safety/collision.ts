@@ -112,24 +112,21 @@ function sphereBoxDepth(s: Sphere, min: Vec3, max: Vec3): number {
 const sphereSphereDepth = (a: Sphere, b: Sphere) =>
   a.r + b.r - Math.hypot(a.c[0] - b.c[0], a.c[1] - b.c[1], a.c[2] - b.c[2]);
 
-interface Body {
+export interface Body {
   name: string;
+  /** Joint frame index (-1 base); bodies fewer than three joints apart are not compared. */
   frame: number;
   spheres: Sphere[];
   /** The base stands on the floor. */
   grounded: boolean;
 }
 
-/**
- * Check a joint configuration. Returns the deepest collision, or null if the robot is clear.
- * `held` adds the part in the gripper, which then also must not hit the cell or the robot base.
- */
-export function checkCollision(
+/** The robot's links (and held part) as sphere bodies in the robot base frame. */
+export function robotBodies(
   def: RobotDefinition,
-  cell: WorkcellDefinition,
   q: number[],
   held: HeldPart | null = null,
-): CollisionHit | null {
+): Body[] {
   const fk = forwardKinematics(def, q);
   const frameOf = (i: number) => (i < 0 ? identity() : fk.jointFrames[i]);
   const bodies: Body[] = linkSpheres(def).map((l) => {
@@ -155,6 +152,62 @@ export function checkCollision(
       grounded: false,
     });
   }
+  return bodies;
+}
+
+/** Move bodies from a robot's base frame into the world. */
+export const bodiesInWorld = (bodies: Body[], base: Mat4): Body[] =>
+  bodies.map((b) => ({ ...b, spheres: b.spheres.map((s) => ({ c: place(base, s.c), r: s.r })) }));
+
+/** Bounding sphere of a body, for a quick reject. */
+function bound(b: Body): Sphere {
+  const n = b.spheres.length;
+  const c: Vec3 = [0, 0, 0];
+  for (const s of b.spheres) for (let k = 0; k < 3; k++) c[k] += s.c[k] / n;
+  let r = 0;
+  for (const s of b.spheres)
+    r = Math.max(r, Math.hypot(s.c[0] - c[0], s.c[1] - c[1], s.c[2] - c[2]) + s.r);
+  return { c, r };
+}
+
+/**
+ * Deepest overlap between two robots' bodies (both in the world frame), or null. Names are
+ * prefixed with each robot's name.
+ */
+export function checkBetween(
+  a: { name: string; bodies: Body[] },
+  b: { name: string; bodies: Body[] },
+): CollisionHit | null {
+  let worst: CollisionHit | null = null;
+  const bb = b.bodies.map(bound);
+  for (const ba of a.bodies) {
+    const ra = bound(ba);
+    b.bodies.forEach((bo, j) => {
+      if (sphereSphereDepth(ra, bb[j]) <= CONTACT_TOLERANCE_MM) return;
+      for (const sa of ba.spheres) {
+        for (const sb of bo.spheres) {
+          const d = sphereSphereDepth(sa, sb);
+          if (d > CONTACT_TOLERANCE_MM && (!worst || d > worst.depthMm))
+            worst = { a: `${a.name} ${ba.name}`, b: `${b.name} ${bo.name}`, depthMm: d };
+        }
+      }
+    });
+  }
+  return worst;
+}
+
+/**
+ * Check a joint configuration. Returns the deepest collision, or null if the robot is clear.
+ * `held` adds the part in the gripper, which then also must not hit the cell or the robot base.
+ * The cell must be expressed in the robot's base frame.
+ */
+export function checkCollision(
+  def: RobotDefinition,
+  cell: WorkcellDefinition,
+  q: number[],
+  held: HeldPart | null = null,
+): CollisionHit | null {
+  const bodies = robotBodies(def, q, held);
 
   let worst: CollisionHit | null = null;
   const consider = (a: string, b: string, depth: number) => {

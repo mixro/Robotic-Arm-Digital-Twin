@@ -1,5 +1,9 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
+import { useMemo } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { Matrix4 } from 'three';
+import type { Mat4 } from '../utils/math';
 import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
 import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET } from './CameraRig';
@@ -44,12 +48,44 @@ function Environment() {
   );
 }
 
+const toMatrix4 = (m: Mat4) => new Matrix4().set(...(m as Parameters<Matrix4['set']>));
+
+/** A robot at its base pose in the cell. */
+function PlacedRobot({ id, base, active }: { id: string; base: Mat4; active: boolean }) {
+  const def = useRobotStore((s) => s.definition);
+  const selectRobot = useRobotStore((s) => s.selectRobot);
+  const matrix = useMemo(() => toMatrix4(base), [base]);
+  return (
+    <group matrixAutoUpdate={false} matrix={matrix}>
+      <RobotModel def={def} robotId={id} active={active} onActivate={() => selectRobot(id)} />
+    </group>
+  );
+}
+
+/** Overlays for the selected robot, drawn in its base frame. */
+function ActiveRobotOverlays() {
+  const active = useRobotStore((s) => s.activeRobot);
+  const base = useRobotStore((s) => s.robots.find((r) => r.id === s.activeRobot)!.base);
+  const matrix = useMemo(() => toMatrix4(base), [base]);
+  return (
+    <group matrixAutoUpdate={false} matrix={matrix}>
+      {/* Remount the trace when the selection changes so it starts clean. */}
+      <TcpTrace key={active} />
+      <PlannedPath />
+      <WaypointMarkers />
+      <WorkspaceEnvelope />
+    </group>
+  );
+}
+
 /**
- * 3D viewport. The robot lives in a Z-up, millimetre frame; this is the single place where it
- * is converted to Three.js' Y-up metres (rotate -90° about X, scale 0.001).
+ * 3D viewport. The cell lives in a Z-up, millimetre world frame; this is the single place where
+ * it is converted to Three.js' Y-up metres (rotate -90° about X, scale 0.001).
  */
 export function RobotScene() {
-  const def = useRobotStore((s) => s.definition);
+  const ids = useRobotStore(useShallow((s) => s.robots.map((r) => r.id)));
+  const bases = useRobotStore(useShallow((s) => s.robots.map((r) => r.base)));
+  const active = useRobotStore((s) => s.activeRobot);
   const clearSelection = useUiStore((s) => s.selectPart);
   return (
     <Canvas
@@ -61,12 +97,11 @@ export function RobotScene() {
       <Environment />
       <group rotation={[-Math.PI / 2, 0, 0]} scale={0.001}>
         <WorldAxes />
-        <RobotModel def={def} />
+        {ids.map((id, i) => (
+          <PlacedRobot key={id} id={id} base={bases[i]} active={id === active} />
+        ))}
         <Workcell />
-        <TcpTrace />
-        <PlannedPath />
-        <WaypointMarkers />
-        <WorkspaceEnvelope />
+        <ActiveRobotOverlays />
       </group>
       <OrbitControls makeDefault target={CAMERA_TARGET} enableDamping />
       <CameraRig />

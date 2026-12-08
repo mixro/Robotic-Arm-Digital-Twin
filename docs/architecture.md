@@ -126,3 +126,29 @@ treating the model as accurate.
 - `store/motionHistory.ts` records q, q̇ and q̈ (differenced) once per rendered frame for the
   last 10 s of simulated time, outside React state. The graph redraws a canvas from it at
   15 Hz, so recording never re-renders panels.
+
+## Multi-robot cell (Milestone 6)
+
+- A `CellLayout` (`data/workcells/handover-cell.ts`) lists the stations and parts in world
+  coordinates, the robots with their base placement (position and a quarter-turn yaw), the
+  shared stations, and the job.
+- `cell/world.ts` holds what the robots share: the parts (world poses; a held part stores its
+  pose relative to the holder's TCP and the holder's id), the `ZoneManager` interlock, and
+  `cellInFrame`, which expresses the stations in a robot's base frame. Quarter-turn yaw keeps
+  the stations axis-aligned in every frame, so each controller keeps working entirely in its
+  own base frame (kinematics, planning, collision against the cell) unchanged.
+- `cell/cell.ts` ticks all controllers on the same 1 ms clock, then checks every pair of robots
+  in world coordinates (sphere bodies, bounding-sphere reject first). A hit undoes the last
+  step of the robot that moved and faults both robots. Mode, speed, profile, Pause, Resume,
+  Stop, E-stop, Reset and collision checking are cell-wide (one mode switch, one safety
+  circuit); other commands go to the selected robot.
+- Zone interlock: `planPickAndPlace` marks the steps that work at a shared station with its
+  zone. A controller acquires the zone before starting such a step and waits (status
+  "Waiting") while another robot owns it; it releases its zones when it starts a step outside
+  them or finishes the cycle.
+- The handover job runs the feeding robot's sequence to the table, starts the receiving
+  robot's sequence once the part has been released on the table, and counts a cycle when both
+  are done. The interlock, not the job, keeps the robots apart at the table.
+- The store exposes the selected robot's snapshot exactly as before (so every panel works for
+  any robot), plus all robots, the parts in world coordinates, and the job. The 3D view places
+  each robot by its base matrix and draws the overlays in the selected robot's frame.

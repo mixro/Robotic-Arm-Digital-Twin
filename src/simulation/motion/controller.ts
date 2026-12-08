@@ -1,7 +1,14 @@
 import { DEMO_POINTS, DEMO_PROGRAM } from '../../data/programs/demo';
 import { pickPlaceCell } from '../../data/workcells/pick-place-cell';
-import type { RobotDefinition } from '../../types/robot';
-import type { WorkcellDefinition } from '../../types/workcell';
+import type { RobotDefinition, Vec3 } from '../../types/robot';
+import type { RobotPlacement, WorkcellDefinition } from '../../types/workcell';
+import {
+  cellInFrame,
+  createSharedWorld,
+  DEFAULT_PLACEMENT,
+  placementMatrix,
+  type SharedWorld,
+} from '../cell/world';
 import {
   getPosition,
   invertRigid,
@@ -27,9 +34,6 @@ import {
   type ProfileKind,
 } from '../trajectory/profiles';
 import {
-  createObjects,
-  graspCandidate,
-  objectPose,
   restingPose,
   startPose,
   stationOf,
@@ -39,7 +43,14 @@ import {
   type WorkObjectState,
 } from '../workcell/objects';
 import { planPickAndPlace, type ScenarioStep, type StepStatus } from '../workcell/pickPlace';
-import { checkCollision, describeHit, type CollisionHit } from '../safety/collision';
+import {
+  bodiesInWorld,
+  checkCollision,
+  describeHit,
+  robotBodies,
+  type Body,
+  type CollisionHit,
+} from '../safety/collision';
 import {
   DERATED_OVERRIDE,
   FAULTS,
@@ -104,6 +115,8 @@ export interface ScenarioSnapshot {
   cycles: number;
   lastCycle: { seconds: number; pathLengthMm: number } | null;
   error: string | null;
+  /** Zone the current step is waiting for, and who holds it. */
+  waitingFor: { zone: string; holder: string } | null;
 }
 
 interface ScenarioState {
@@ -120,6 +133,9 @@ interface ScenarioState {
   cycles: number;
   lastCycle: { seconds: number; pathLengthMm: number } | null;
   error: string | null;
+  waitingFor: { zone: string; holder: string } | null;
+  /** Route requested for the next cycle (station ids); null picks the other station. */
+  request: { from?: string; to?: string } | null;
 }
 
 export interface ControllerSnapshot {
@@ -196,8 +212,18 @@ export class RobotController {
     lastCycle: null,
   };
   private lastTcp: number[] | null = null;
+  /** Robot id within the cell, and its world placement. */
+  readonly id: string;
+  readonly name: string;
+  readonly placement: RobotPlacement;
+  readonly base: Mat4;
+  private readonly baseInv: Mat4;
+  /** Stations, parts and zones shared with the other robots of the cell. */
+  readonly world: SharedWorld;
+  /** The cell's stations in this robot's base frame. */
   readonly workcell: WorkcellDefinition;
-  private objects: WorkObjectState[];
+  /** q before the last step, so a cell-level collision can undo it. */
+  private prevQ: number[];
   /** Part the closing gripper is closing on; attached when the fingers reach it. */
   private pendingGrasp: WorkObjectState | null = null;
   private faults: Fault[] = [];
@@ -219,6 +245,8 @@ export class RobotController {
     cycles: 0,
     lastCycle: null,
     error: null,
+    waitingFor: null,
+    request: null,
   };
   private nextId = 0;
   private simTime = 0;
@@ -228,12 +256,26 @@ export class RobotController {
 
   constructor(
     def: RobotDefinition,
-    options: { initialDeg?: number[]; demoProgram?: boolean; workcell?: WorkcellDefinition } = {},
+    options: {
+      initialDeg?: number[];
+      demoProgram?: boolean;
+      workcell?: WorkcellDefinition;
+      /** Share stations, parts and zones with other robots (multi-robot cell). */
+      world?: SharedWorld;
+      placement?: RobotPlacement;
+    } = {},
   ) {
     this.def = def;
-    this.workcell = options.workcell ?? pickPlaceCell;
-    this.objects = createObjects(this.workcell);
+    this.placement = options.placement ?? DEFAULT_PLACEMENT;
+    this.id = this.placement.id;
+    this.name = this.placement.name;
+    this.base = placementMatrix(this.placement);
+    this.baseInv = invertRigid(this.base);
+    this.world = options.world ?? createSharedWorld(options.workcell ?? pickPlaceCell);
+    this.workcell = cellInFrame(this.world.cell, this.placement);
+    this.world.robotNames.set(this.id, this.name);
     this.q = degArrayToRad(options.initialDeg ?? def.poses.home);
+    this.prevQ = [...this.q];
     this.qd = this.q.map(() => 0);
     this.gripper = { opening: def.gripper.strokeMm, target: def.gripper.strokeMm };
     if (options.demoProgram !== false) this.loadDemoProgram();
@@ -305,6 +347,7 @@ export class RobotController {
     }
     this.simTime += dt;
     const prev = [...this.q];
+    this.prevQ = prev;
 
     if (this.jog) this.stepJointJog(dt);
     if (this.cartJog) this.stepCartesianJog(dt);
@@ -566,12 +609,15 @@ export class RobotController {
         const denied = this.checkIdle() ?? this.checkProgramIdle();
         if (denied) return denied;
         this.pendingGrasp = null;
-        this.objects = this.objects.map((o) => ({
-          ...o,
-          pose: startPose(this.workcell, o.def),
-          grasp: null,
-        }));
+        for (const o of this.objects) {
+          o.pose = startPose(this.world.cell, o.def);
+          o.grasp = null;
+          o.heldBy = null;
+        }
+        this.world.zones.clear();
         this.scenario.index = 0;
+        this.scenario.waitingFor = null;
+        this.scenario.request = null;
         this.scenario.error = null;
         this.planScenario();
         this.log('info', 'Workcell reset: parts back on their start stations.');
@@ -598,6 +644,10 @@ export class RobotController {
         if (this.state === 'paused')
           return { ok: false, reason: 'Controller paused. Resume or stop first.' };
         const sc = this.scenario;
+        if (cmd.type === 'SCENARIO_RUN' && (cmd.from || cmd.to || cmd.restart)) {
+          sc.request = cmd.from || cmd.to ? { from: cmd.from, to: cmd.to } : sc.request;
+          sc.index = 0;
+        }
         if (sc.index >= sc.steps.length) sc.index = 0;
         if (sc.index === 0) {
           const planned = this.planScenario();
@@ -622,7 +672,7 @@ export class RobotController {
         if (denied) return denied;
         const name = this.nextPointName();
         const wp = this.addWaypoint(name, [...this.q]);
-        const instr: ProgramInstruction = { id: this.id('i'), waypointId: wp.id, motion: 'PTP' };
+        const instr: ProgramInstruction = { id: this.newId('i'), waypointId: wp.id, motion: 'PTP' };
         const at = Math.min(this.program.instructions.length, this.program.index + 1);
         this.program.instructions = [
           ...this.program.instructions.slice(0, at),
@@ -928,8 +978,10 @@ export class RobotController {
     if (this.scenario.running) {
       this.scenario.running = false;
       this.scenario.started = false;
-      if (this.scenario.status[this.scenario.index] === 'active')
+      const st = this.scenario.status[this.scenario.index];
+      if (st === 'active' || st === 'waiting')
         this.scenario.status[this.scenario.index] = 'pending';
+      this.scenario.waitingFor = null;
     }
   }
 
@@ -1088,22 +1140,57 @@ export class RobotController {
 
   // ---------------------------------------------------------------- workcell
 
+  private get objects(): WorkObjectState[] {
+    return this.world.objects;
+  }
+
   private heldObject(): WorkObjectState | undefined {
-    return this.objects.find((o) => o.grasp);
+    return this.objects.find((o) => o.heldBy === this.id);
+  }
+
+  /** Part pose in this robot's base frame (free parts, and parts this robot holds). */
+  private localPose(o: WorkObjectState): Mat4 {
+    if (o.heldBy === this.id) return multiply(forwardKinematics(this.def, this.q).tcp, o.grasp!);
+    return multiply(this.baseInv, o.pose);
+  }
+
+  /** World pose of a part this robot holds. */
+  heldWorldPose(o: WorkObjectState): Mat4 {
+    return multiply(this.base, this.localPose(o));
+  }
+
+  private stationOfPart(o: WorkObjectState) {
+    if (o.heldBy) return null;
+    return stationOf(this.workcell, { ...o, pose: this.localPose(o) });
   }
 
   private objectSnapshots(): WorkObjectSnapshot[] {
-    const tcp = forwardKinematics(this.def, this.q).tcp;
     return this.objects.map((o) => ({
       id: o.def.id,
       name: o.def.name,
       sizeMm: o.def.sizeMm,
       massKg: o.def.massKg,
       color: o.def.color,
-      pose: objectPose(o, tcp),
-      held: o.grasp !== null,
-      stationId: stationOf(this.workcell, o)?.id ?? null,
+      pose: o.heldBy === this.id ? this.heldWorldPose(o) : o.pose,
+      held: o.heldBy !== null,
+      heldBy: o.heldBy,
+      stationId: this.stationOfPart(o)?.id ?? null,
     }));
+  }
+
+  /** The free part closest to the TCP, if it is within the grasp tolerance. */
+  private graspCandidate(tcp: Vec3): WorkObjectState | null {
+    let best: WorkObjectState | null = null;
+    let bestDist = this.workcell.graspToleranceMm;
+    for (const o of this.objects) {
+      if (o.heldBy) continue;
+      const d = norm(sub(getPosition(this.localPose(o)), tcp));
+      if (d <= bestDist) {
+        best = o;
+        bestDist = d;
+      }
+    }
+    return best;
   }
 
   /** Command the fingers. Closing stops on a part between the fingers; opening releases it. */
@@ -1113,8 +1200,7 @@ export class RobotController {
       this.gripper.target = this.def.gripper.strokeMm;
       this.releaseHeld();
     } else {
-      const tcp = forwardKinematics(this.def, this.q).position;
-      const part = graspCandidate(this.workcell, this.objects, tcp);
+      const part = this.graspCandidate(forwardKinematics(this.def, this.q).position);
       this.pendingGrasp = part;
       this.gripper.target = part ? Math.min(part.def.sizeMm, this.gripper.opening) : 0;
       if (this.gripper.target === this.gripper.opening) this.gripperArrived();
@@ -1129,9 +1215,9 @@ export class RobotController {
     this.pendingGrasp = null;
     if (!part) return;
     const tcp = forwardKinematics(this.def, this.q).tcp;
-    const still = graspCandidate(this.workcell, this.objects, getPosition(tcp));
-    if (still !== part) return;
-    part.grasp = multiply(invertRigid(tcp), part.pose);
+    if (this.graspCandidate(getPosition(tcp)) !== part) return;
+    part.grasp = multiply(invertRigid(tcp), this.localPose(part));
+    part.heldBy = this.id;
     this.log('info', `${part.def.name} gripped (${part.def.massKg.toFixed(2)} kg payload).`);
   }
 
@@ -1139,10 +1225,11 @@ export class RobotController {
   private releaseHeld(): void {
     const part = this.heldObject();
     if (!part) return;
-    const pose = objectPose(part, forwardKinematics(this.def, this.q).tcp);
+    const pose = this.localPose(part);
     const [x, y, z] = getPosition(pose);
-    part.pose = restingPose(this.workcell, part.def, x, y, yawOf(pose));
+    part.pose = multiply(this.base, restingPose(this.workcell, part.def, x, y, yawOf(pose)));
     part.grasp = null;
+    part.heldBy = null;
     const support = supportUnder(this.workcell, x, y);
     const drop = z - part.def.sizeMm / 2 - support.z;
     const where = support.station ? support.station.name : 'the floor';
@@ -1150,22 +1237,66 @@ export class RobotController {
     else this.log('info', `${part.def.name} released on ${where}.`);
   }
 
+  // ---------------------------------------------------------------- cell hooks
+
+  /** This robot's collision bodies in the world frame, for robot-to-robot checks. */
+  worldBodies(): Body[] {
+    const held = this.heldObject();
+    return bodiesInWorld(
+      robotBodies(
+        this.def,
+        this.q,
+        held ? { name: held.def.name, sizeMm: held.def.sizeMm, grasp: held.grasp! } : null,
+      ),
+      this.base,
+    );
+  }
+
+  /** Cheap status for the cell's job supervisor (no forward kinematics). */
+  status(): { state: ControllerState; mode: OperatingMode; fault: string | null } {
+    return { state: this.state, mode: this.mode, fault: this.faults[0]?.title ?? null };
+  }
+
+  /** Whether the joints moved in the last step. */
+  get movedLastStep(): boolean {
+    return this.q.some((v, i) => v !== this.prevQ[i]);
+  }
+
+  /** A collision found by the cell: undo the last step (if moved) and raise E-101. */
+  cellCollision(detail: string): void {
+    if (this.state === 'fault' || this.state === 'estop') return;
+    if (this.movedLastStep) this.q = [...this.prevQ];
+    this.raiseFault('collision', detail);
+  }
+
   // ---------------------------------------------------------------- pick-and-place sequence
 
-  /** Plan the next cycle from where the part is now: to the other station. */
+  /** Plan the next cycle from where the part is now: to the requested or the other station. */
   private planScenario(): CommandResult {
     const sc = this.scenario;
     const part = this.objects[0];
     const fail = (reason: string): CommandResult => ({ ok: false, reason });
     if (!part) return fail('The workcell has no parts.');
-    if (part.grasp)
-      return fail(`Release the ${part.def.name.toLowerCase()} or reset the workcell.`);
-    const from = stationOf(this.workcell, part);
-    if (!from)
-      return fail(`The ${part.def.name.toLowerCase()} is not on a stand. Reset the workcell.`);
-    const to = this.workcell.stations.find((s) => s.id !== from.id);
-    if (!to) return fail('The workcell needs a second station.');
-    const plan = planPickAndPlace(this.workcell, part, from, to);
+    const name = part.def.name.toLowerCase();
+    if (part.heldBy === this.id) return fail(`Release the ${name} or reset the workcell.`);
+    if (part.heldBy) return fail(`The ${name} is held by another robot.`);
+    const from = this.stationOfPart(part);
+    if (!from) return fail(`The ${name} is not on a stand. Reset the workcell.`);
+    if (sc.request?.from && sc.request.from !== from.id) {
+      const want = this.workcell.stations.find((st) => st.id === sc.request!.from);
+      return fail(`The ${name} is on ${from.name}, not on ${want?.name ?? sc.request.from}.`);
+    }
+    const to = sc.request?.to
+      ? this.workcell.stations.find((st) => st.id === sc.request!.to)
+      : this.workcell.stations.find((st) => st.id !== from.id);
+    if (!to) return fail('The workcell needs a destination station.');
+    const plan = planPickAndPlace(
+      this.workcell,
+      { ...part, pose: this.localPose(part) },
+      from,
+      to,
+      this.world.sharedStations,
+    );
     sc.route = plan.route;
     sc.steps = plan.steps;
     sc.status = plan.steps.map(() => 'pending');
@@ -1176,6 +1307,23 @@ export class RobotController {
   private startScenarioStep(): CommandResult {
     const sc = this.scenario;
     const step = sc.steps[sc.index];
+    // Shared-zone interlock: take the zone before entering it, give zones back on leaving.
+    if (step.zone) {
+      if (!this.world.zones.acquire(step.zone, this.id)) {
+        const holderId = this.world.zones.owner(step.zone)!;
+        const holder = this.world.robotNames.get(holderId) ?? holderId;
+        const zone = this.workcell.stations.find((st) => st.id === step.zone)?.name ?? step.zone;
+        if (sc.status[sc.index] !== 'waiting')
+          this.log('info', `Step ${sc.index + 1}: waiting for ${zone} (${holder} is inside).`);
+        sc.status[sc.index] = 'waiting';
+        sc.waitingFor = { zone, holder };
+        sc.started = false;
+        return { ok: true };
+      }
+    } else {
+      this.world.zones.releaseAll(this.id);
+    }
+    sc.waitingFor = null;
     sc.status[sc.index] = 'active';
     sc.started = true;
     this.log('info', `Step ${sc.index + 1}: ${step.label}.`);
@@ -1194,7 +1342,13 @@ export class RobotController {
   /** Called every tick while the sequence runs: advance when the current step is complete. */
   private stepScenario(): void {
     const sc = this.scenario;
-    if (!sc.started) return;
+    if (!sc.started) {
+      if (sc.status[sc.index] === 'waiting') {
+        const r = this.startScenarioStep();
+        if (!r.ok) this.failScenario(r.reason);
+      }
+      return;
+    }
     const step = sc.steps[sc.index];
     const a = step.action;
     const done =
@@ -1212,6 +1366,8 @@ export class RobotController {
       sc.lastCycle = { seconds, pathLengthMm: sc.pathLengthMm };
       sc.cycles++;
       sc.running = false;
+      sc.request = null;
+      this.world.zones.releaseAll(this.id);
       this.log(
         'info',
         `Pick-and-place cycle ${sc.cycles} complete in ${seconds.toFixed(2)} s, TCP path ${sc.pathLengthMm.toFixed(0)} mm.`,
@@ -1236,7 +1392,7 @@ export class RobotController {
     this.log('error', `Sequence stopped at ${sc.error}`);
   }
 
-  private scenarioSnapshot(): ScenarioSnapshot {
+  scenarioSnapshot(): ScenarioSnapshot {
     const sc = this.scenario;
     return {
       name: 'Pick and place',
@@ -1250,6 +1406,7 @@ export class RobotController {
       cycles: sc.cycles,
       lastCycle: sc.lastCycle,
       error: sc.error,
+      waitingFor: sc.waitingFor,
     };
   }
 
@@ -1274,14 +1431,14 @@ export class RobotController {
       byName.set(pt.name, this.addWaypoint(pt.name, q));
     }
     this.program.instructions = DEMO_PROGRAM.filter((s) => byName.has(s.point)).map((s) => ({
-      id: this.id('i'),
+      id: this.newId('i'),
       waypointId: byName.get(s.point)!.id,
       motion: s.motion as MotionType,
     }));
   }
 
   private addWaypoint(name: string, q: number[]): Waypoint {
-    const wp: Waypoint = { id: this.id('w'), name, q, pose: forwardKinematics(this.def, q).tcp };
+    const wp: Waypoint = { id: this.newId('w'), name, q, pose: forwardKinematics(this.def, q).tcp };
     this.waypoints = [...this.waypoints, wp];
     return wp;
   }
@@ -1301,7 +1458,7 @@ export class RobotController {
     return this.waypoints.find((w) => w.id === instr.waypointId);
   }
 
-  private id(prefix: string): string {
+  private newId(prefix: string): string {
     return `${prefix}${++this.nextId}`;
   }
 

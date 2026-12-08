@@ -22,6 +22,8 @@ function ControllerCard() {
   const stroke = useRobotStore((s) => s.definition.gripper.strokeMm);
   const payload = useRobotStore((s) => s.payload);
   const faultCount = useRobotStore((s) => s.faults.length);
+  const multi = useRobotStore((s) => s.robots.length > 1);
+  const robotName = useRobotStore((s) => s.robots.find((r) => r.id === s.activeRobot)?.name);
   const derated = useRobotStore((s) => s.derated);
   const gripState = payload
     ? `Holding ${payload.name.toLowerCase()},`
@@ -33,7 +35,7 @@ function ControllerCard() {
           ? 'Stopped at'
           : 'Moving';
   return (
-    <Card title="Controller">
+    <Card title="Controller" hint={multi ? robotName : undefined}>
       <dl className="kv">
         <dt>Mode</dt>
         <dd>{MODE_LABEL[mode]}</dd>

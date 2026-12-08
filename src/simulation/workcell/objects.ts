@@ -20,6 +20,8 @@ export interface WorkObjectState {
   pose: Mat4;
   /** Pose of the part relative to the TCP while it is held, otherwise null. */
   grasp: Mat4 | null;
+  /** Id of the robot holding the part, or null. */
+  heldBy: string | null;
 }
 
 /** Snapshot of a part for the UI and renderer. */
@@ -31,6 +33,8 @@ export interface WorkObjectSnapshot {
   color: number;
   pose: Mat4;
   held: boolean;
+  /** Id of the robot holding it. */
+  heldBy: string | null;
   /** Station the part rests on, or null (held, or on the floor). */
   stationId: string | null;
 }
@@ -71,7 +75,12 @@ export function startPose(cell: WorkcellDefinition, obj: WorkObjectDefinition): 
 }
 
 export function createObjects(cell: WorkcellDefinition): WorkObjectState[] {
-  return cell.objects.map((def) => ({ def, pose: startPose(cell, def), grasp: null }));
+  return cell.objects.map((def) => ({
+    def,
+    pose: startPose(cell, def),
+    grasp: null,
+    heldBy: null,
+  }));
 }
 
 /** World pose of a part, given the current TCP pose. */

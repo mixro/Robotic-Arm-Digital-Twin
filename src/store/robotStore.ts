@@ -1,50 +1,146 @@
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { shallow } from 'zustand/shallow';
+import { CELL_LAYOUTS, singleRobotLayout } from '../data/workcells/handover-cell';
 import { illustrativeArm } from '../data/robots/illustrative-6axis';
+import { Cell, isCellWide, type HandoverJobSnapshot } from '../simulation/cell/cell';
 import { createFixedStepClock } from '../simulation/clock/fixedStepClock';
 import { forwardKinematics, type ForwardKinematicsResult } from '../simulation/kinematics/fk';
 import { geometricJacobian, manipulability } from '../simulation/kinematics/jacobian';
-import { RobotController, type ControllerSnapshot } from '../simulation/motion/controller';
-import type { CommandResult, RobotCommand } from '../simulation/motion/types';
+import type { ControllerSnapshot, ScenarioSnapshot } from '../simulation/motion/controller';
+import type {
+  CommandResult,
+  ControllerState,
+  OperatingMode,
+  RobotCommand,
+} from '../simulation/motion/types';
+import type { WorkObjectSnapshot } from '../simulation/workcell/objects';
 import type { RobotDefinition } from '../types/robot';
-import { recordSample } from './motionHistory';
+import type { CellLayout, WorkcellDefinition } from '../types/workcell';
+import type { Mat4 } from '../utils/math';
+import { clearHistory, recordSample } from './motionHistory';
 
+/** What the 3D view and the cell panels need from every robot, not only the selected one. */
+export interface RobotSummary {
+  id: string;
+  name: string;
+  /** World pose of the robot base. */
+  base: Mat4;
+  q: number[];
+  gripperOpening: number;
+  state: ControllerState;
+  mode: OperatingMode;
+  scenario: ScenarioSnapshot;
+}
+
+/**
+ * The selected robot's controller snapshot (so every panel works unchanged for any robot), plus
+ * the cell: all robots, the parts in world coordinates and the cell-level job.
+ */
 export interface RobotStore extends ControllerSnapshot {
   definition: RobotDefinition;
   tcp: ForwardKinematicsResult;
   /** Yoshikawa manipulability at the current pose (0 at a singularity). */
   manipulability: number;
-  /** The only way UI code changes the robot. */
+  layout: CellLayout;
+  layouts: CellLayout[];
+  /** Stations and parts in world coordinates. */
+  cellDef: WorkcellDefinition;
+  robots: RobotSummary[];
+  activeRobot: string;
+  cellObjects: WorkObjectSnapshot[];
+  job: HandoverJobSnapshot | null;
+  /** The only way UI code changes the robots. Cell-wide commands go to every robot. */
   dispatch: (cmd: RobotCommand) => CommandResult;
+  runJob: (continuous: boolean) => CommandResult;
+  selectRobot: (id: string) => void;
+  /** Switch to another cell layout (robots must be stopped). */
+  loadLayout: (id: string) => CommandResult;
   /** Called once per rendered frame with real elapsed seconds. */
   advance: (realDt: number) => void;
 }
 
-const controller = new RobotController(illustrativeArm);
+let cell = new Cell(singleRobotLayout, illustrativeArm);
+let active = cell.robots[0].id;
 const clock = createFixedStepClock(0.001);
 
 const derive = () => {
-  const snap = controller.snapshot();
+  const ctrl = cell.robot(active).controller;
+  const snap = ctrl.snapshot();
+  const robots: RobotSummary[] = cell.robots.map((r) => {
+    const s = r.id === active ? snap : r.controller.snapshot();
+    return {
+      id: r.id,
+      name: r.name,
+      base: r.controller.base,
+      q: s.q,
+      gripperOpening: s.gripper.opening,
+      state: s.state,
+      mode: s.mode,
+      scenario: s.scenario,
+    };
+  });
   return {
     ...snap,
+    events: cell.events(),
     tcp: forwardKinematics(illustrativeArm, snap.q),
     manipulability: manipulability(geometricJacobian(illustrativeArm, snap.q)),
+    layout: cell.layout,
+    cellDef: cell.world.cell,
+    robots,
+    activeRobot: active,
+    cellObjects: cell.objectSnapshots(),
+    job: cell.layout.job === 'handover' ? cell.jobSnapshot() : null,
   };
 };
 
 export const useRobotStore = create<RobotStore>()((set, get) => ({
   definition: illustrativeArm,
+  layouts: CELL_LAYOUTS,
   ...derive(),
   dispatch: (cmd) => {
-    const result = controller.dispatch(cmd);
+    const result =
+      cmd.type === 'WORKCELL_RESET'
+        ? cell.resetParts()
+        : isCellWide(cmd)
+          ? cell.broadcast(cmd)
+          : cell.robot(active).controller.dispatch(cmd);
     set(derive());
     return result;
   },
+  runJob: (continuous) => {
+    const result = cell.runJob(continuous);
+    set(derive());
+    return result;
+  },
+  selectRobot: (id) => {
+    if (id === active || !cell.robots.some((r) => r.id === id)) return;
+    active = id;
+    clearHistory();
+    set(derive());
+  },
+  loadLayout: (id) => {
+    if (id === cell.layout.id) return { ok: true };
+    const layout = CELL_LAYOUTS.find((l) => l.id === id);
+    if (!layout) return { ok: false, reason: 'Unknown cell layout.' };
+    const busy = cell.robots.some((r) => {
+      const s = r.controller.status();
+      return s.state === 'moving' || s.state === 'paused';
+    });
+    if (busy) return { ok: false, reason: 'Stop the robots before changing the cell.' };
+    const mode = cell.robots[0].controller.status().mode;
+    cell = new Cell(layout, illustrativeArm);
+    // Keep the operating mode the operator had chosen.
+    cell.broadcast({ type: 'SET_MODE', mode });
+    active = cell.robots[0].id;
+    clearHistory();
+    set(derive());
+    return { ok: true };
+  },
   advance: (realDt) => {
-    const before = controller.revision;
-    clock.advance(Math.min(realDt, 0.1), (dt) => controller.tick(dt));
-    if (controller.revision !== before) {
+    const before = cell.revision;
+    clock.advance(Math.min(realDt, 0.1), (dt) => cell.tick(dt));
+    if (cell.revision !== before) {
       set(derive());
       const s = get();
       recordSample(s.simTime, s.q, s.qd);

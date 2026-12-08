@@ -44,8 +44,16 @@ function Primitive({ p, material }: { p: VisualPrimitive; material: MeshStandard
 }
 
 /** Renders one link's visual primitives and makes the link selectable. */
-export function LinkVisual({ link }: { link: LinkDefinition }) {
-  const selected = useUiStore((s) => s.selectedPart === link.id);
+export function LinkVisual({
+  link,
+  active = true,
+  onActivate,
+}: {
+  link: LinkDefinition;
+  active?: boolean;
+  onActivate?: () => void;
+}) {
+  const selected = useUiStore((s) => active && s.selectedPart === link.id);
   const selectPart = useUiStore((s) => s.selectPart);
 
   const materials = useMemo(() => {
@@ -64,6 +72,7 @@ export function LinkVisual({ link }: { link: LinkDefinition }) {
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    if (!active) onActivate?.();
     selectPart(link.id, link.attachedTo >= 0 && link.id !== 'gripper' ? link.attachedTo : null);
   };
 
