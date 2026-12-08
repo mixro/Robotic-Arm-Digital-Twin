@@ -47,3 +47,18 @@ software demonstration of safety behaviour, not a certified safety function.
 
 Values are approximate and for demonstration; verify against the manufacturer's datasheet before
 treating the model as accurate.
+
+## Inverse kinematics (Milestone 2)
+
+- `kinematics/jacobian.ts`: geometric Jacobian from the joint frames (J_v = z_i x (p_tcp - p_i),
+  J_w = z_i) and Yoshikawa manipulability sqrt(det(J J^T)).
+- `kinematics/ik.ts`: damped least squares, dq = J^T (J J^T + lambda^2 I)^-1 e, with extra damping
+  near singularities, step size capped at 8° per iteration and every iterate clamped to the joint
+  limits. Seeded from the current pose so the arm keeps its elbow and wrist configuration.
+  Tolerances: 0.1 mm and 0.05°. Failures are classified with a wrist-centre reachability check.
+- Step jogs and Move to pose solve IK once, then run a synchronised joint move (the TCP path is
+  not straight until Milestone 3 adds linear moves). Hold-to-jog moves a Cartesian setpoint at
+  100 mm/s or 30°/s (times the override) and tracks it with IK every 1 ms step, so the TCP moves
+  in a straight line; it stops if IK fails or a joint would exceed its velocity limit.
+- A/B/C readouts are ZYX Euler angles. At B = ±90° (tool straight down) A and C are coupled, so
+  different A/C pairs describe the same orientation.

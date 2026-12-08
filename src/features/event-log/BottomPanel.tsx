@@ -2,7 +2,7 @@ import { useRobotStore } from '../../store/robotStore';
 
 const ROADMAP = [
   ['M1', 'Robot, joint control, FK, limits, inspector', true],
-  ['M2', 'Inverse kinematics and Cartesian jog', false],
+  ['M2', 'Inverse kinematics and Cartesian jog', true],
   ['M3', 'Trajectories, motion profiles, TCP path tools', false],
   ['M4', 'Pick-and-place workcell and sequences', false],
   ['M5', 'Faults, collision, workspace, motion graphs', false],

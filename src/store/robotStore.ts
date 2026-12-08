@@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow';
 import { illustrativeArm } from '../data/robots/illustrative-6axis';
 import { createFixedStepClock } from '../simulation/clock/fixedStepClock';
 import { forwardKinematics, type ForwardKinematicsResult } from '../simulation/kinematics/fk';
+import { geometricJacobian, manipulability } from '../simulation/kinematics/jacobian';
 import { RobotController, type ControllerSnapshot } from '../simulation/motion/controller';
 import type { CommandResult, RobotCommand } from '../simulation/motion/types';
 import type { RobotDefinition } from '../types/robot';
@@ -11,6 +12,8 @@ import type { RobotDefinition } from '../types/robot';
 export interface RobotStore extends ControllerSnapshot {
   definition: RobotDefinition;
   tcp: ForwardKinematicsResult;
+  /** Yoshikawa manipulability at the current pose (0 at a singularity). */
+  manipulability: number;
   /** The only way UI code changes the robot. */
   dispatch: (cmd: RobotCommand) => CommandResult;
   /** Called once per rendered frame with real elapsed seconds. */
@@ -22,7 +25,11 @@ const clock = createFixedStepClock(0.001);
 
 const derive = () => {
   const snap = controller.snapshot();
-  return { ...snap, tcp: forwardKinematics(illustrativeArm, snap.q) };
+  return {
+    ...snap,
+    tcp: forwardKinematics(illustrativeArm, snap.q),
+    manipulability: manipulability(geometricJacobian(illustrativeArm, snap.q)),
+  };
 };
 
 export const useRobotStore = create<RobotStore>()((set) => ({

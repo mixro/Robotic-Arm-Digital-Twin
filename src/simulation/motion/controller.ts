@@ -1,9 +1,25 @@
 import type { RobotDefinition } from '../../types/robot';
 import { clamp, degArrayToRad, degToRad } from '../../utils/units';
+import { forwardKinematics } from '../kinematics/fk';
+import { solveIK, type IkResult } from '../kinematics/ik';
 import { checkJointLimits, clampJoint, describeViolation } from '../kinematics/limits';
+import {
+  multiply,
+  poseFromXyzAbc,
+  rotation,
+  rotationPart,
+  translation,
+  withPosition,
+  getPosition,
+  type Mat4,
+} from '../../utils/math';
 import { planJointMove, sampleJointMove, type JointMotionPlan } from '../trajectory/profiles';
 import type {
+  CartesianAxis,
+  CartesianFrame,
   CommandResult,
+  ContinuousCartesianJog,
+  IkStatus,
   ContinuousJog,
   ControllerEvent,
   ControllerState,
@@ -14,6 +30,9 @@ import type {
 
 /** Fraction of a joint's max velocity used by continuous (hold-to-jog) jogging. */
 export const JOG_VELOCITY_FRACTION = 0.25;
+/** Continuous Cartesian jog speeds at 100% override. */
+export const CART_JOG_LINEAR_MM_S = 100;
+export const CART_JOG_ANGULAR_DEG_S = 30;
 const MAX_EVENTS = 200;
 
 export interface ControllerSnapshot {
@@ -25,6 +44,8 @@ export interface ControllerSnapshot {
   gripper: { opening: number; target: number };
   activeMotion: JointMotionPlan | null;
   jog: ContinuousJog | null;
+  cartJog: ContinuousCartesianJog | null;
+  lastIk: IkStatus | null;
   simTime: number;
   events: ControllerEvent[];
 }
@@ -55,6 +76,8 @@ export class RobotController {
   private motion: JointMotionPlan | null = null;
   private motionTime = 0;
   private jog: ContinuousJog | null = null;
+  private cartJog: (ContinuousCartesianJog & { target: Mat4 }) | null = null;
+  private lastIk: IkStatus | null = null;
   private simTime = 0;
   private events: ControllerEvent[] = [];
   private eventId = 0;
@@ -83,6 +106,10 @@ export class RobotController {
       gripper: { ...this.gripper },
       activeMotion: this.motion,
       jog: this.jog ? { ...this.jog } : null,
+      cartJog: this.cartJog
+        ? { axis: this.cartJog.axis, direction: this.cartJog.direction, frame: this.cartJog.frame }
+        : null,
+      lastIk: this.lastIk,
       simTime: this.simTime,
       events: this.events,
     };
@@ -121,6 +148,8 @@ export class RobotController {
       }
     }
 
+    if (this.cartJog) this.stepCartesianJog(dt);
+
     if (this.motion) {
       this.motionTime += dt;
       const sample = sampleJointMove(this.motion, this.motionTime);
@@ -150,6 +179,7 @@ export class RobotController {
         if (this.state === 'estop') return { ok: true };
         this.motion = null;
         this.jog = null;
+        this.cartJog = null;
         this.gripper.target = this.gripper.opening;
         this.qd = this.q.map(() => 0);
         this.state = 'estop';
@@ -179,6 +209,7 @@ export class RobotController {
       case 'PAUSE':
         if (this.state !== 'moving') return { ok: false, reason: 'Nothing is moving.' };
         this.jog = null;
+        this.cartJog = null;
         this.state = 'paused';
         this.log('info', 'Motion paused.');
         return { ok: true };
@@ -193,6 +224,7 @@ export class RobotController {
         if (this.state === 'estop') return { ok: true };
         this.motion = null;
         this.jog = null;
+        this.cartJog = null;
         this.gripper.target = this.gripper.opening;
         this.state = 'ready';
         this.log('info', 'Motion stopped.');
@@ -237,7 +269,40 @@ export class RobotController {
 
       case 'JOG_STOP':
         this.jog = null;
+        this.cartJog = null;
         return { ok: true };
+
+      case 'JOG_CARTESIAN': {
+        const denied = this.checkJogAllowed();
+        if (denied) return denied;
+        // Repeated taps chain from the end of the move in progress.
+        const from = this.motion ? this.motion.to : this.q;
+        const current = forwardKinematics(this.def, from).tcp;
+        return this.moveToTarget(displacePose(current, cmd.axis, cmd.delta, cmd.frame), from);
+      }
+
+      case 'CART_JOG_START': {
+        const denied = this.checkJogAllowed() ?? this.checkIdle();
+        if (denied) return denied;
+        this.jog = null;
+        this.cartJog = {
+          axis: cmd.axis,
+          direction: cmd.direction,
+          frame: cmd.frame,
+          target: forwardKinematics(this.def, this.q).tcp,
+        };
+        this.state = 'moving';
+        return { ok: true };
+      }
+
+      case 'MOVE_TO_POSE': {
+        if (this.state === 'estop')
+          return { ok: false, reason: 'E-stop active. Press Reset first.' };
+        const denied = this.checkIdle();
+        if (denied) return denied;
+        if (cmd.label) this.log('info', `Move to ${cmd.label}.`);
+        return this.moveToTarget(poseFromXyzAbc(cmd.position, cmd.orientation));
+      }
 
       case 'MOVE_J': {
         if (this.state === 'estop')
@@ -270,6 +335,65 @@ export class RobotController {
         return { ok: true };
       }
     }
+  }
+
+  /** Solve IK for a TCP target and start a joint-space move to the solution. */
+  private moveToTarget(target: Mat4, seed: number[] = this.q): CommandResult {
+    const ik = this.solve(target, seed, 150);
+    if (!ik.ok) return { ok: false, reason: ik.message };
+    if (ik.nearSingular) this.log('warn', 'Target is close to a singularity.');
+    return this.startMove(ik.q);
+  }
+
+  private solve(target: Mat4, seed: number[], maxIterations: number): IkResult {
+    const ik = solveIK(this.def, target, seed, { maxIterations });
+    this.lastIk = {
+      ok: ik.ok,
+      message: ik.message,
+      iterations: ik.iterations,
+      positionErrorMm: ik.positionErrorMm,
+      orientationErrorDeg: ik.orientationErrorDeg,
+    };
+    return ik;
+  }
+
+  /** Advance the Cartesian setpoint and track it with IK; stop with a reason if it cannot. */
+  private stepCartesianJog(dt: number): void {
+    const jog = this.cartJog!;
+    const linear = jog.axis === 'x' || jog.axis === 'y' || jog.axis === 'z';
+    const speed = linear ? CART_JOG_LINEAR_MM_S : degToRad(CART_JOG_ANGULAR_DEG_S);
+    const next = displacePose(
+      jog.target,
+      jog.axis,
+      jog.direction * speed * this.speedOverride * dt,
+      jog.frame,
+    );
+    const ik = solveIK(this.def, next, this.q, { maxIterations: 8 });
+    if (!ik.ok) {
+      this.lastIk = {
+        ok: false,
+        message: ik.message,
+        iterations: ik.iterations,
+        positionErrorMm: ik.positionErrorMm,
+        orientationErrorDeg: ik.orientationErrorDeg,
+      };
+      this.log('warn', `Cartesian jog stopped: ${ik.message}`);
+      this.cartJog = null;
+      return;
+    }
+    const tooFast = this.def.joints.findIndex(
+      (j, i) => Math.abs(ik.q[i] - this.q[i]) / dt > degToRad(j.maxVelDegS) * this.speedOverride,
+    );
+    if (tooFast >= 0) {
+      this.log(
+        'warn',
+        `Cartesian jog stopped: ${this.def.joints[tooFast].id} would exceed its speed limit (near a singularity).`,
+      );
+      this.cartJog = null;
+      return;
+    }
+    this.q = ik.q;
+    jog.target = next;
   }
 
   private startMove(target: number[]): CommandResult {
@@ -312,4 +436,30 @@ export class RobotController {
       ...this.events,
     ].slice(0, MAX_EVENTS);
   }
+}
+
+/** Displace a pose along/about a base-frame axis (about the TCP) or a tool-frame axis. */
+export function displacePose(
+  pose: Mat4,
+  axis: CartesianAxis,
+  delta: number,
+  frame: CartesianFrame,
+): Mat4 {
+  const linear = axis === 'x' || axis === 'y' || axis === 'z';
+  if (frame === 'tool') {
+    const local = linear
+      ? translation(axis === 'x' ? delta : 0, axis === 'y' ? delta : 0, axis === 'z' ? delta : 0)
+      : rotation(axis.slice(1) as 'x' | 'y' | 'z', delta);
+    return multiply(pose, local);
+  }
+  if (linear) {
+    const p = getPosition(pose);
+    const i = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;
+    p[i] += delta;
+    return withPosition(pose, p);
+  }
+  return withPosition(
+    multiply(rotation(axis.slice(1) as 'x' | 'y' | 'z', delta), rotationPart(pose)),
+    getPosition(pose),
+  );
 }

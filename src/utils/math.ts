@@ -65,3 +65,76 @@ export function toZyxEuler(m: Mat4): Vec3 {
   const c = Math.atan2(m[9], m[10]);
   return [a, b, c];
 }
+
+/** Pose from position (mm) and ZYX Euler A, B, C (radians): R = Rz(A) * Ry(B) * Rx(C). */
+export function poseFromXyzAbc(position: Vec3, abc: Vec3): Mat4 {
+  const r = multiply(rotation('z', abc[0]), multiply(rotation('y', abc[1]), rotation('x', abc[2])));
+  r[3] = position[0];
+  r[7] = position[1];
+  r[11] = position[2];
+  return r;
+}
+
+/** Copy of `m` with the translation removed. */
+export const rotationPart = (m: Mat4): Mat4 => {
+  const r = [...m];
+  r[3] = r[7] = r[11] = 0;
+  return r;
+};
+
+export const withPosition = (m: Mat4, p: Vec3): Mat4 => {
+  const r = [...m];
+  r[3] = p[0];
+  r[7] = p[1];
+  r[11] = p[2];
+  return r;
+};
+
+export const cross = (a: Vec3, b: Vec3): Vec3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+
+export const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const norm = (a: readonly number[]): number => Math.hypot(...a);
+
+/** Solve A x = b by Gaussian elimination with partial pivoting. Returns null if singular. */
+export function solveLinear(A: number[][], b: number[]): number[] | null {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-14) return null;
+    [M[c], M[p]] = [M[p], M[c]];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k <= n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[n] / row[i]);
+}
+
+/** Determinant by LU elimination (small matrices). */
+export function determinant(A: number[][]): number {
+  const n = A.length;
+  const M = A.map((r) => [...r]);
+  let det = 1;
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    if (Math.abs(M[p][c]) < 1e-18) return 0;
+    if (p !== c) {
+      [M[c], M[p]] = [M[p], M[c]];
+      det = -det;
+    }
+    det *= M[c][c];
+    for (let r = c + 1; r < n; r++) {
+      const f = M[r][c] / M[c][c];
+      for (let k = c; k < n; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return det;
+}

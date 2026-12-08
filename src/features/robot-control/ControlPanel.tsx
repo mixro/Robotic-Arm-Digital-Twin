@@ -1,18 +1,16 @@
-import { Card } from '../../components/ui/Panel';
+import { CartesianJogPanel } from './CartesianJogPanel';
 import { JointJogPanel } from './JointJogPanel';
+import { MoveToPose } from './MoveToPose';
 import { GripperControl, PoseAndSpeed } from './PoseAndSpeed';
 
 export function ControlPanel() {
   return (
     <aside className="panel" id="ctrl" aria-label="Robot control">
       <JointJogPanel />
+      <CartesianJogPanel />
+      <MoveToPose />
       <PoseAndSpeed />
       <GripperControl />
-      <Card title="Cartesian jog" hint="Milestone 2">
-        <p className="note">
-          X/Y/Z and A/B/C jogging arrives with inverse kinematics in Milestone 2.
-        </p>
-      </Card>
     </aside>
   );
 }

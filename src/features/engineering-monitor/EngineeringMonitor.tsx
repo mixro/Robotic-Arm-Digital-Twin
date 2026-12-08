@@ -1,8 +1,9 @@
 import { Card } from '../../components/ui/Panel';
+import { SINGULARITY_THRESHOLD } from '../../simulation/kinematics/ik';
 import { limitUsage } from '../../simulation/kinematics/limits';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useUiStore } from '../../store/uiStore';
-import { radToDeg } from '../../utils/units';
+import { fmt, radToDeg } from '../../utils/units';
 import { STATE_LABEL } from '../status-bar/StatusBar';
 
 const MODE_LABEL = {
@@ -41,8 +42,10 @@ function ControllerCard() {
 function TcpReadout() {
   const position = useThrottledRobot((s) => s.tcp.position);
   const orientation = useThrottledRobot((s) => s.tcp.orientation);
-  const j5 = useThrottledRobot((s) => radToDeg(s.q[4]));
-  const nearSingular = Math.abs(j5) < 5;
+  const w = useThrottledRobot((s) => s.manipulability);
+  const lastIk = useRobotStore((s) => s.lastIk);
+  const nearSingular = w < SINGULARITY_THRESHOLD;
+  const quality = Math.min(1, w / 0.05);
   const cells: [string, number][] = [
     ['X mm', position[0]],
     ['Y mm', position[1]],
@@ -57,15 +60,35 @@ function TcpReadout() {
         {cells.map(([label, v]) => (
           <div key={label}>
             <small>{label}</small>
-            <b>{(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)}</b>
+            <b>{fmt(v)}</b>
           </div>
         ))}
       </div>
+      <div className="row spread" style={{ marginTop: 10 }}>
+        <span className="lab">Manipulability</span>
+        <b className={nearSingular ? 'warnline' : ''}>{w.toFixed(4)}</b>
+      </div>
+      <div className="bar" title="Distance from a singularity">
+        <i
+          style={{
+            width: `${quality * 100}%`,
+            background: nearSingular ? 'var(--red)' : quality < 0.3 ? 'var(--amb)' : 'var(--grn)',
+          }}
+        />
+      </div>
       <p className={`note${nearSingular ? ' warnline' : ''}`}>
         {nearSingular
-          ? `Near wrist singularity: J5 = ${j5.toFixed(1)}°.`
-          : `Forward kinematics, updated every step. Wrist margin J5 ${j5.toFixed(1)}°.`}
+          ? 'Near a singularity: Cartesian moves may be refused or slow.'
+          : 'Forward kinematics, updated every step.'}
       </p>
+      {lastIk && (
+        <p className={`note${lastIk.ok ? '' : ' warnline'}`}>
+          Last IK:{' '}
+          {lastIk.ok
+            ? `solved in ${lastIk.iterations} iterations, error ${lastIk.positionErrorMm.toFixed(3)} mm`
+            : lastIk.message}
+        </p>
+      )}
     </Card>
   );
 }
@@ -92,8 +115,8 @@ function JointTable() {
             return (
               <tr key={j.id}>
                 <td>{j.id}</td>
-                <td>{radToDeg(q[i]).toFixed(1)}</td>
-                <td>{Math.abs(vel) < 0.05 ? '0.0' : vel.toFixed(1)}</td>
+                <td>{fmt(radToDeg(q[i]))}</td>
+                <td>{fmt(vel)}</td>
                 <td>
                   <div className="bar" title={`${Math.round(use * 100)}% of range`}>
                     <i

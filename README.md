@@ -21,7 +21,18 @@ npm run lint
 
 Requires Node 20 or newer.
 
-## What works now (Milestone 1)
+## What works now
+
+### Milestone 2: inverse kinematics
+
+- Analytic geometric Jacobian and manipulability (distance from a singularity) shown live
+- Damped least-squares IK seeded from the current pose, clamped to joint limits, with a reason
+  when it fails: outside the workspace, blocked by a joint limit, or no convergence (singularity)
+- Cartesian jog X/Y/Z and A/B/C in the base or tool frame: tap for a step, hold for a
+  straight-line jog that stops at the workspace edge or when a joint would exceed its speed
+- Move to a typed TCP pose (X, Y, Z mm and A, B, C deg)
+
+### Milestone 1: the robot
 
 - Articulated six-axis arm built from one `RobotDefinition` with a proper joint hierarchy
 - J1 to J6 sliders, step jog and hold-to-jog, all limited to the joint ranges
@@ -44,7 +55,7 @@ robot state; the 3D view and the panels only read it. See [docs/architecture.md]
 src/
   data/robots/          RobotDefinition: joints, limits, link visuals, poses
   simulation/           pure TypeScript engine (no React, no Three.js)
-    kinematics/         forward kinematics, joint limits
+    kinematics/         forward and inverse kinematics, Jacobian, joint limits
     trajectory/         synchronised trapezoidal joint moves
     motion/             command validation and operating-state machine
     clock/              fixed-step (1 ms) simulation clock
@@ -59,8 +70,8 @@ tests/                  Vitest unit tests
 | Milestone | Scope | Status |
 | --- | --- | --- |
 | M1 | Realistic 3D robot, joint control, FK, limits, inspector, gripper | Done |
-| M2 | Inverse kinematics, Cartesian jog, workspace limits | Next |
-| M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Planned |
+| M2 | Inverse kinematics, Cartesian jog, move to pose | Done |
+| M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Next |
 | M4 | Pick-and-place workcell, object attachment, sequences | Planned |
 | M5 | Fault injection, collision checking, workspace view, motion graphs | Planned |
 | M6 | Multiple robots in a shared cell | Planned |

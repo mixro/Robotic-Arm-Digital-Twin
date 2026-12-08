@@ -3,7 +3,7 @@ import { Card } from '../../components/ui/Panel';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
 import { useUiStore } from '../../store/uiStore';
-import { degToRad, radToDeg } from '../../utils/units';
+import { degToRad, fmt, radToDeg } from '../../utils/units';
 
 const HOLD_DELAY_MS = 280;
 
@@ -51,7 +51,7 @@ function JointJogRow({ index, stepDeg }: { index: number; stepDeg: number }) {
       <div className="mid">
         <div className="top">
           <span>{joint.name}</span>
-          <b>{deg.toFixed(1)}°</b>
+          <b>{fmt(deg)}°</b>
         </div>
         <input
           type="range"
