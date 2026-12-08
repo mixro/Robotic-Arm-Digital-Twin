@@ -42,10 +42,10 @@ export function StatusBar() {
     <header className="statusbar">
       <div className="brand">
         <img src="/favicon.svg" width={30} height={30} alt="" />
-        <div>
+        <div title={`${def.name}: ${def.disclaimer}`}>
           <b>Robotic Arm Digital Twin</b>
           <small>
-            {def.name} · {def.disclaimer} · v{APP_VERSION}
+            {def.name} · illustrative · v{APP_VERSION}
           </small>
         </div>
       </div>
