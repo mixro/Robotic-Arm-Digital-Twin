@@ -9,6 +9,10 @@ Scenarios(M4)─┘     dispatch()     validate, plan,      q, qd, tcp, state   
                                    tick() at 1 kHz
 ```
 
+In multi-robot cells a `Cell` sits between the store and the controllers: it ticks them all,
+checks robot-to-robot collisions and runs the cell job. The conveyor line supervisor hands
+tasks to the controllers through `runPlan()`, which uses the same checks as commands.
+
 1. A UI control calls `dispatch(command)` (through `useCommand`, which shows refusals as a toast).
 2. `RobotController` checks the operating mode, the E-stop latch and the joint limits.
 3. Accepted moves become a `JointMotionPlan` (synchronised trapezoid within velocity and
@@ -36,14 +40,14 @@ software demonstration of safety behaviour, not a certified safety function.
 ## Robot geometry (illustrative)
 
 | Joint | Offset from parent (mm) | Axis | Range (deg) | Max speed (deg/s) |
-| --- | --- | --- | --- | --- |
-| J1 | (0, 0, 0) | Z | -170 to 170 | 360 |
-| J2 | (25, 0, 400) | Y | -100 to 140 | 300 |
-| J3 | (0, 0, 335) | Y | -120 to 155 | 360 |
-| J4 | (0, 0, 25) | X | -185 to 185 | 380 |
-| J5 | (365, 0, 0) | Y | -120 to 120 | 390 |
-| J6 | (80, 0, 0) | X | -350 to 350 | 615 |
-| TCP | (130, 0, 0) from flange | | | |
+| ----- | ----------------------- | ---- | ----------- | ----------------- |
+| J1    | (0, 0, 0)               | Z    | -170 to 170 | 360               |
+| J2    | (25, 0, 400)            | Y    | -100 to 140 | 300               |
+| J3    | (0, 0, 335)             | Y    | -120 to 155 | 360               |
+| J4    | (0, 0, 25)              | X    | -185 to 185 | 380               |
+| J5    | (365, 0, 0)             | Y    | -120 to 120 | 390               |
+| J6    | (80, 0, 0)              | X    | -350 to 350 | 615               |
+| TCP   | (130, 0, 0) from flange |      |             |                   |
 
 Values are approximate and for demonstration; verify against the manufacturer's datasheet before
 treating the model as accurate.
@@ -152,3 +156,49 @@ treating the model as accurate.
 - The store exposes the selected robot's snapshot exactly as before (so every panel works for
   any robot), plus all robots, the parts in world coordinates, and the job. The 3D view places
   each robot by its base matrix and draws the overlays in the selected robot's frame.
+
+## Conveyor lines (v0.7)
+
+- `data/workcells/line-cells.ts` defines the two conveyor cells. `conveyorStation()` turns each
+  conveyor into a station box of the belt's size, so parts rest on it and every robot's
+  collision check sees it with no extra code.
+- `cell/line.ts` (`ProductionLine`) runs on top of a `Cell` whose job is `'line'`. Every 1 ms
+  step, while the line runs, it:
+  1. stops the line if any robot is in E-stop or Fault or its task failed;
+  2. moves the belts: free parts resting on a belt (by height and footprint) advance at the belt
+     speed, clamped by the end stop, by the part ahead (40 mm gap) and, for parts not yet
+     inspected, by the gate;
+  3. feeds a new part at the infeed start when the interval has passed and the start is clear;
+  4. swaps a full pallet and empties a full bin once no robot is working there;
+  5. gives each idle robot its next task by role.
+- Tasks are ordinary sequences. `planTransfer()` (in `workcell/pickPlace.ts`) builds the pick
+  and place steps from a pick pose and a place position in the robot's base frame, and
+  `planInspection()` builds hover, dwell (`wait` step) and `mark` (sets `inspected`) steps.
+  The controller's `runPlan(plan, name)` runs them with the same checks and the same step
+  machine as the pick-and-place sequence, so Pause, Stop, E-stop, faults and collision checks
+  all apply unchanged. A cube is symmetric, so pick and place yaw is folded into ±45° to avoid
+  needless wrist turns.
+- Pallet and bin slots are filled row by row, then layer by layer. On release, the controller
+  passes the resting parts below as supports (`supportUnder(..., parts)`), so the second layer
+  stands on the first.
+- Fed parts have no start station; Clear line (`Cell.resetParts` → `ProductionLine.reset`)
+  removes them and zeroes the counters. Parts are added to and removed from the shared
+  `world.objects` array in place, so every controller sees the same list.
+- The renderer draws parts from the store's `cellObjects` by id, re-rendering only when parts
+  appear or disappear; poses are copied every frame in `useFrame`. Belt cleats move by the
+  conveyor's `travelMm` from the line snapshot.
+- Throughput: at 100% speed one sort or palletize task takes about 6 s and an inspection about
+  4 s. The simulation of a three-robot line costs roughly 0.2 CPU seconds per simulated second.
+
+## Store and UI
+
+- `store/robotStore.ts` owns the one `Cell` instance and a fixed-step clock. `advance(realDt)` is
+  called from the render loop; when the cell's revision changes, `derive()` publishes the
+  selected robot's snapshot, all robot summaries, world-frame parts, the handover job and the
+  line snapshot.
+- `store/uiStore.ts` holds UI-only state: panel visibility (saved in `localStorage`), camera
+  preset, overlays, the active job tab and toasts.
+- Panels read fast-changing values through `useThrottledRobot` (10–15 Hz). The 3D view reads
+  the store directly in `useFrame`, so React never re-renders at the simulation rate.
+- `three/CameraRig.tsx` frames every cell from its bounds (robots with their reach and all
+  stations), so presets work for any layout.
