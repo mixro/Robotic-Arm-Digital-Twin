@@ -9,6 +9,14 @@ with Vite, React, TypeScript, Three.js (React Three Fiber) and Zustand.
 > dimensions (about 725 mm wrist-centre reach). It is not a replica of any manufacturer's robot.
 > Joint limits, speeds and accelerations are demonstration values.
 
+## Documentation
+
+Full system documentation is in [docs/](docs/README.md): [getting started](docs/getting-started.md),
+[user guide](docs/user-guide.md), [cells and scenarios](docs/scenarios.md),
+[teaching and programs](docs/programs.md), [safety and faults](docs/safety-and-faults.md),
+[reference](docs/reference.md), [architecture](docs/architecture.md),
+[development guide](docs/development.md) and [troubleshooting](docs/troubleshooting.md).
+
 ## Getting started
 
 ```bash
@@ -140,7 +148,8 @@ src/
     motion/             commands, operating-state machine, teach points and programs
     workcell/           parts, grasp/release, pick-and-place sequence planning
     safety/             sphere-based collision checking, fault catalogue
-    cell/               multi-robot cell: shared world, zone interlock, handover job
+    cell/               multi-robot cell: shared world, zone interlock, handover job,
+                        conveyor line (belts, feeder, sort/inspect/palletize roles)
     clock/              fixed-step (1 ms) simulation clock
   store/                Zustand stores (robot state, UI state)
   three/                scene, robot model, gripper, overlays
@@ -150,14 +159,15 @@ tests/                  Vitest unit tests
 
 ## Roadmap
 
-| Milestone | Scope | Status |
-| --- | --- | --- |
-| M1 | Realistic 3D robot, joint control, FK, limits, inspector, gripper | Done |
-| M2 | Inverse kinematics, Cartesian jog, move to pose | Done |
-| M3 | Joint and linear Cartesian motion, S-curve profiles, waypoints | Done |
-| M4 | Pick-and-place workcell, object attachment, sequences | Done |
-| M5 | Fault injection, collision checking, workspace view, motion graphs | Done |
-| M6 | Multiple robots in a shared cell | Done |
+| Milestone | Scope                                                                       | Status |
+| --------- | --------------------------------------------------------------------------- | ------ |
+| M1        | Realistic 3D robot, joint control, FK, limits, inspector, gripper           | Done   |
+| M2        | Inverse kinematics, Cartesian jog, move to pose                             | Done   |
+| M3        | Joint and linear Cartesian motion, S-curve profiles, waypoints              | Done   |
+| M4        | Pick-and-place workcell, object attachment, sequences                       | Done   |
+| M5        | Fault injection, collision checking, workspace view, motion graphs          | Done   |
+| M6        | Multiple robots in a shared cell                                            | Done   |
+| 0.7       | Conveyors, 1-arm sorting and 3-arm line, program library, top-bar Cell menu | Done   |
 
 The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model
 can replace `links[].visuals` later without changing the kinematics or the controller.
