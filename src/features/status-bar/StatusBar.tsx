@@ -99,7 +99,7 @@ export function StatusBar() {
         <MoreIcon />
       </button>
       <div className="brand">
-        <img src="/favicon.svg" width={30} height={30} alt="" />
+        <img className="brand-mark" src="/logo.svg" width={32} height={32} alt="" />
         <div title={`${def.name}: ${def.disclaimer}`}>
           <b>Robotic Arm Digital Twin</b>
           <small>

@@ -668,6 +668,11 @@ td {
 .brand img {
   flex: none;
 }
+/* App mark: a squircle tile with its own graphite ground, so it reads on light and dark. */
+.brand-mark {
+  display: block;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.4));
+}
 .steps li small {
   display: inline;
 }
