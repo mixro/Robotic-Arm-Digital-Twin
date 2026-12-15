@@ -183,6 +183,8 @@ On screens up to 700 px wide the layout changes so one page shows at a time:
 - **Bottom navigation bar** has an icon for each page: 3D view, Jog, Scenario, Program,
   Monitor, Graphs, Faults and Log. Swipe the icons sideways to reach the rest; there is no
   visible scrollbar. The Faults icon shows a badge while faults are active.
+- **Collapse** (the arrow at the top right of an open page) closes the page so the 3D view
+  fills the screen again. Tapping the open page's icon in the bottom bar does the same.
 - **More**, pinned on the right of the bar, also opens the side menu: cell, operating mode, robot
   selection, every page by name, and Reset. Tap outside the menu, the close button or press
   Esc to close it.

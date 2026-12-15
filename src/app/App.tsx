@@ -1,5 +1,5 @@
 import { BottomPanel } from '../features/event-log/BottomPanel';
-import { BottomNav, SideMenu } from '../features/mobile-nav/MobileNav';
+import { BottomNav, CollapsePage, SideMenu } from '../features/mobile-nav/MobileNav';
 import { EngineeringMonitor } from '../features/engineering-monitor/EngineeringMonitor';
 import { ControlPanel } from '../features/robot-control/ControlPanel';
 import { StatusBar } from '../features/status-bar/StatusBar';
@@ -37,6 +37,7 @@ export function App() {
         <Viewport />
         <EngineeringMonitor />
         <BottomPanel />
+        <CollapsePage />
       </main>
       <BottomNav />
       <SideMenu />

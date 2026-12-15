@@ -6,6 +6,7 @@ import { CellMenu } from '../status-bar/CellMenu';
 import { ModeSwitch, RobotSwitch, useReset } from '../status-bar/StatusBar';
 import {
   CloseIcon,
+  CollapseIcon,
   FaultsIcon,
   GraphsIcon,
   JogIcon,
@@ -49,7 +50,9 @@ function useNav() {
     if (it.tab) setJobTab(it.tab);
     setPage(it.page);
   };
-  return { isActive, go, faultCount };
+  /** Bottom bar: tapping the open page again collapses it back to the full 3D view. */
+  const toggle = (it: NavItem) => (isActive(it) && it.page !== 'view' ? setPage('view') : go(it));
+  return { isActive, go, toggle, faultCount };
 }
 
 /**
@@ -57,7 +60,7 @@ function useNav() {
  * More button stays pinned on the right and opens the side menu.
  */
 export function BottomNav() {
-  const { isActive, go, faultCount } = useNav();
+  const { isActive, toggle, faultCount } = useNav();
   const menuOpen = useUiStore((s) => s.menuOpen);
   const setMenuOpen = useUiStore((s) => s.setMenuOpen);
   const scroller = useRef<HTMLDivElement>(null);
@@ -77,7 +80,7 @@ export function BottomNav() {
             key={it.key}
             className={`bn-item${isActive(it) ? ' on' : ''}`}
             aria-current={isActive(it) ? 'page' : undefined}
-            onClick={() => go(it)}
+            onClick={() => toggle(it)}
           >
             <span className="bn-icon">
               <it.Icon />
@@ -208,5 +211,28 @@ function RobotSection() {
       <h3>Robot</h3>
       <RobotSwitch />
     </section>
+  );
+}
+
+/**
+ * Phone-only collapse button at the top right of the open page: closes the page so the
+ * 3D view fills the screen again.
+ */
+export function CollapsePage() {
+  const page = useUiStore((s) => s.mobilePage);
+  const setPage = useUiStore((s) => s.setMobilePage);
+  if (page === 'view') return null;
+  const label = NAV_ITEMS.find(
+    (it) => it.page === page && (!it.tab || it.tab === useUiStore.getState().jobTab),
+  )?.label;
+  return (
+    <button
+      className="m-collapse"
+      aria-label={`Collapse ${label ?? 'page'}`}
+      title="Collapse"
+      onClick={() => setPage('view')}
+    >
+      <CollapseIcon />
+    </button>
   );
 }

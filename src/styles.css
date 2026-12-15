@@ -1243,6 +1243,7 @@ main.hide-bottom #scen {
   display: contents;
 }
 .topmenu,
+.m-collapse,
 .bottomnav,
 .sidemenu,
 .sm-backdrop {
@@ -1374,6 +1375,31 @@ main.hide-bottom #scen {
   }
   .tools .btn {
     flex: none;
+  }
+
+  /* Collapse button at the top right of the open page */
+  main {
+    position: relative;
+  }
+  .m-collapse {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    z-index: 5;
+    right: 8px;
+    top: calc(max(40%, 200px) + 6px);
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--ln);
+    border-radius: 8px;
+    background: var(--pn2);
+    color: var(--ink);
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+  .m-collapse:focus-visible {
+    outline: 2px solid var(--or);
+    outline-offset: 1px;
   }
 
   /* Bottom navigation bar */
