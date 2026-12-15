@@ -1237,6 +1237,7 @@ main.hide-bottom #scen {
 .bar-wide {
   display: contents;
 }
+.topmenu,
 .bottomnav,
 .sidemenu,
 .sm-backdrop {
@@ -1260,14 +1261,42 @@ main.hide-bottom #scen {
     padding-top: max(6px, env(safe-area-inset-top));
     gap: 10px;
   }
+  .topmenu {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin-left: -4px;
+    border: 1px solid var(--ln);
+    border-radius: 8px;
+    background: var(--pn2);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  .topmenu[aria-expanded='true'] {
+    border-color: var(--or);
+    color: var(--or2);
+  }
+  .topmenu:focus-visible {
+    outline: 2px solid var(--or);
+    outline-offset: 1px;
+  }
   .statusbar .bar-wide,
   .statusbar .m-hide {
     display: none;
   }
+  .brand {
+    overflow: hidden;
+  }
   .brand b {
+    display: block;
     font-size: 15px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .statusbar .pill {
+    flex: none;
   }
 
   /* Pages: the 3D view stays on top, the picked page fills the rest and scrolls. */

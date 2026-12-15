@@ -3,6 +3,7 @@ import { useCommand } from '../../store/useCommand';
 import { useUiStore } from '../../store/uiStore';
 import { APP_VERSION } from '../../version';
 import { CellMenu } from './CellMenu';
+import { MoreIcon } from '../mobile-nav/icons';
 import type { ControllerState, OperatingMode } from '../../simulation/motion/types';
 
 const MODES: { id: OperatingMode; label: string }[] = [
@@ -83,9 +84,20 @@ export function StatusBar() {
   const command = useCommand();
   const showToast = useUiStore((s) => s.showToast);
   const reset = useReset();
+  const menuOpen = useUiStore((s) => s.menuOpen);
+  const setMenuOpen = useUiStore((s) => s.setMenuOpen);
 
   return (
     <header className="statusbar">
+      <button
+        className="topmenu"
+        aria-label="Open menu"
+        aria-expanded={menuOpen}
+        aria-controls="sidemenu"
+        onClick={() => setMenuOpen(!menuOpen)}
+      >
+        <MoreIcon />
+      </button>
       <div className="brand">
         <img src="/favicon.svg" width={30} height={30} alt="" />
         <div title={`${def.name}: ${def.disclaimer}`}>
