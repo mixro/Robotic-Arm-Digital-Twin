@@ -1230,3 +1230,346 @@ main.hide-bottom #scen {
 .cellmenu {
   flex: 0 0 auto;
 }
+
+/* ---- Phone layout: bottom navigation bar + side menu (max-width 700px)
+   One page at a time under the 3D view; page icons scroll sideways with no visible
+   scrollbar while More stays pinned on the right and opens the side menu. */
+.bar-wide {
+  display: contents;
+}
+.bottomnav,
+.sidemenu,
+.sm-backdrop {
+  display: none;
+}
+@media (max-width: 700px) {
+  body {
+    overflow: hidden;
+  }
+  .app {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+
+  /* Top bar: brand, state and STOP only; the rest lives in the side menu. */
+  .statusbar {
+    flex-wrap: nowrap;
+    padding: 6px 12px;
+    padding-top: max(6px, env(safe-area-inset-top));
+    gap: 10px;
+  }
+  .statusbar .bar-wide,
+  .statusbar .m-hide {
+    display: none;
+  }
+  .brand b {
+    font-size: 15px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Pages: the 3D view stays on top, the picked page fills the rest and scrolls. */
+  main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  #view {
+    order: -1;
+    flex: 0 0 auto;
+    height: 40%;
+    min-height: 200px;
+  }
+  main.m-view #view {
+    flex: 1 1 auto;
+    height: auto;
+  }
+  main #ctrl,
+  main #mon,
+  main #scen {
+    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    border: 0;
+    border-top: 1px solid var(--ln);
+    padding: 12px;
+    overscroll-behavior: contain;
+  }
+  main.m-controls #ctrl,
+  main.m-monitor #mon {
+    display: block;
+  }
+  main.m-jobs #scen,
+  main.m-log #scen {
+    display: flex;
+    flex-direction: column;
+  }
+  main.m-jobs #scen .logwrap,
+  main.m-log #scen .jobs,
+  #scen .jobs > .seg {
+    display: none;
+  }
+  main.m-jobs #scen .jobs,
+  main.m-log #scen .logwrap {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+  }
+
+  /* Viewport toolbar: panel toggles are replaced by the bottom bar; tools in one row. */
+  .paneltools {
+    display: none;
+  }
+  .vbar {
+    left: 8px;
+    right: 8px;
+    top: 8px;
+  }
+  .tools {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  .tools::-webkit-scrollbar {
+    display: none;
+  }
+  .tools .btn {
+    flex: none;
+  }
+
+  /* Bottom navigation bar */
+  .bottomnav {
+    display: flex;
+    align-items: stretch;
+    background: var(--pn);
+    border-top: 1px solid var(--ln);
+    padding-bottom: env(safe-area-inset-bottom);
+    position: relative;
+    z-index: 20;
+  }
+  .bn-scroll {
+    flex: 1 1 auto;
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none; /* Firefox */
+    -ms-overflow-style: none; /* old Edge */
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+  .bn-scroll::-webkit-scrollbar {
+    display: none; /* Chrome, Safari */
+  }
+  .bn-item {
+    flex: 0 0 auto;
+    min-width: 68px;
+    min-height: 56px;
+    padding: 6px 8px 5px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 0;
+    background: none;
+    color: var(--q);
+    cursor: pointer;
+    scroll-snap-align: start;
+    position: relative;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .bn-item.on {
+    color: var(--or2);
+  }
+  .bn-item.on::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 2px;
+    border-radius: 0 0 2px 2px;
+    background: var(--or);
+  }
+  .bn-item:focus-visible {
+    outline: 2px solid var(--or);
+    outline-offset: -3px;
+  }
+  .bn-icon {
+    position: relative;
+    display: grid;
+    place-items: center;
+  }
+  .bn-icon .badge {
+    position: absolute;
+    top: -6px;
+    left: 14px;
+    margin: 0;
+    min-width: 16px;
+    line-height: 16px;
+    font-size: 10px;
+  }
+  .bn-label {
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  /* More: pinned on the right, with a fade showing that the icons scroll under it. */
+  .bn-more {
+    flex: none;
+    border-left: 1px solid var(--ln);
+    background: var(--pn);
+    box-shadow: -14px 0 14px -6px var(--pn);
+  }
+
+  /* Side menu (opened by More) */
+  .sm-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    background: rgba(5, 7, 9, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .sm-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .sidemenu {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 50;
+    width: min(320px, 86vw);
+    background: var(--pn);
+    border-left: 1px solid var(--ln);
+    box-shadow: -12px 0 32px rgba(0, 0, 0, 0.45);
+    transform: translateX(100%);
+    visibility: hidden;
+    transition:
+      transform 0.22s ease,
+      visibility 0s 0.22s;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .sidemenu.open {
+    transform: none;
+    visibility: visible;
+    transition: transform 0.22s ease;
+  }
+  .sm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 12px 12px 16px;
+    border-bottom: 1px solid var(--ln);
+  }
+  .sm-head b {
+    font-size: 15px;
+  }
+  .sm-head small {
+    display: block;
+    color: var(--q);
+    font-size: 12px;
+  }
+  .sm-close {
+    width: 40px;
+    height: 40px;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--ln);
+    border-radius: 8px;
+    background: var(--pn2);
+    cursor: pointer;
+  }
+  .sm-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 14px 16px;
+    display: grid;
+    align-content: start;
+    gap: 18px;
+  }
+  .sm-body h3 {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--q);
+  }
+  .sm-body .cellmenu > span {
+    display: none;
+  }
+  .sm-body .cellmenu,
+  .sm-body .cellmenu select {
+    width: 100%;
+    min-width: 0;
+  }
+  .sm-body .cellmenu select {
+    min-height: 40px;
+    padding: 0 8px;
+    background: var(--pn2);
+    border-radius: 7px;
+  }
+  .sm-body .seg {
+    flex-wrap: wrap;
+  }
+  .sm-body .seg button {
+    flex: 1 1 auto;
+    min-height: 36px;
+  }
+  .sm-pages {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 2px;
+  }
+  .sm-pages button {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+  }
+  .sm-pages button svg {
+    color: var(--q);
+  }
+  .sm-pages button.on {
+    background: var(--pn2);
+    color: var(--or2);
+  }
+  .sm-pages button.on svg {
+    color: var(--or);
+  }
+  .sm-reset {
+    width: 100%;
+    min-height: 40px;
+  }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .sidemenu,
+  .sidemenu.open,
+  .sm-backdrop {
+    transition: none;
+  }
+}

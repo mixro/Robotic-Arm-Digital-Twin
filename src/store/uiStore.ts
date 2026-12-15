@@ -5,6 +5,8 @@ export type CameraPreset = 'iso' | 'front' | 'side' | 'top';
 export type JobTab = 'program' | 'pick-place' | 'graphs' | 'faults';
 export type PanelId = 'left' | 'right' | 'bottom';
 export type PanelVisibility = Record<PanelId, boolean>;
+/** Phone layout: which section fills the screen under the 3D view (chosen from the bottom bar). */
+export type MobilePage = 'view' | 'controls' | 'monitor' | 'jobs' | 'log';
 
 const PANELS_KEY = 'rdt.panels';
 const ALL_SHOWN: PanelVisibility = { left: true, right: true, bottom: true };
@@ -49,6 +51,12 @@ interface UiStore {
   togglePanel: (panel: PanelId) => void;
   /** Hide every panel, or show them all again if any is hidden. */
   toggleFocus: () => void;
+  /** Phone layout only: the section picked in the bottom navigation bar. */
+  mobilePage: MobilePage;
+  setMobilePage: (page: MobilePage) => void;
+  /** Phone layout only: the slide-in side menu opened by the bottom bar's More button. */
+  menuOpen: boolean;
+  setMenuOpen: (open: boolean) => void;
   selectPart: (part: PartId | null, joint?: number | null) => void;
   selectJoint: (joint: number) => void;
   toggleTrace: () => void;
@@ -82,6 +90,10 @@ export const useUiStore = create<UiStore>()((set) => ({
         panels: savePanels(anyHidden ? ALL_SHOWN : { left: false, right: false, bottom: false }),
       };
     }),
+  mobilePage: 'view',
+  setMobilePage: (mobilePage) => set({ mobilePage }),
+  menuOpen: false,
+  setMenuOpen: (menuOpen) => set({ menuOpen }),
   selectPart: (part, joint) =>
     set((s) => ({
       selectedPart: part,

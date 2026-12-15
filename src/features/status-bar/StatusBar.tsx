@@ -20,23 +20,69 @@ export const STATE_LABEL: Record<ControllerState, string> = {
   fault: 'Fault',
 };
 
-export function StatusBar() {
-  const def = useRobotStore((s) => s.definition);
+/** Manual / Teach / Auto / Simulation switch (top bar, and the side menu on phones). */
+export function ModeSwitch() {
   const mode = useRobotStore((s) => s.mode);
-  const state = useRobotStore((s) => s.state);
-  const simTime = useThrottledRobot((s) => s.simTime, 10);
+  const command = useCommand();
+  return (
+    <div className="seg" role="group" aria-label="Operating mode">
+      {MODES.map((m) => (
+        <button
+          key={m.id}
+          className={mode === m.id ? 'on' : ''}
+          aria-pressed={mode === m.id}
+          onClick={() => command({ type: 'SET_MODE', mode: m.id })}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Picks which robot the panels show; only shown in cells with more than one arm. */
+export function RobotSwitch() {
   const robots = useThrottledRobot(
     (s) => s.robots.map((r) => ({ id: r.id, name: r.name, state: r.state })),
     8,
   );
   const active = useRobotStore((s) => s.activeRobot);
   const selectRobot = useRobotStore((s) => s.selectRobot);
+  if (robots.length < 2) return null;
+  return (
+    <div className="seg robot-seg" role="group" aria-label="Selected robot">
+      {robots.map((r) => (
+        <button
+          key={r.id}
+          className={active === r.id ? 'on' : ''}
+          aria-pressed={active === r.id}
+          title={`${r.name}: ${STATE_LABEL[r.state]}. Panels show the selected robot.`}
+          onClick={() => selectRobot(r.id)}
+        >
+          <i className={r.state} />
+          {r.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Clears E-stop and faults; returns the handler so the side menu can offer it too. */
+export function useReset() {
   const command = useCommand();
   const showToast = useUiStore((s) => s.showToast);
-
-  const reset = () => {
+  return () => {
     if (command({ type: 'RESET' }).ok) showToast('Reset done. Robot ready.', 'ok');
   };
+}
+
+export function StatusBar() {
+  const def = useRobotStore((s) => s.definition);
+  const state = useRobotStore((s) => s.state);
+  const simTime = useThrottledRobot((s) => s.simTime, 10);
+  const command = useCommand();
+  const showToast = useUiStore((s) => s.showToast);
+  const reset = useReset();
 
   return (
     <header className="statusbar">
@@ -49,41 +95,21 @@ export function StatusBar() {
           </small>
         </div>
       </div>
-      <CellMenu />
-      <div className="seg" role="group" aria-label="Operating mode">
-        {MODES.map((m) => (
-          <button
-            key={m.id}
-            className={mode === m.id ? 'on' : ''}
-            aria-pressed={mode === m.id}
-            onClick={() => command({ type: 'SET_MODE', mode: m.id })}
-          >
-            {m.label}
-          </button>
-        ))}
+      <div className="bar-wide">
+        <CellMenu />
       </div>
-      {robots.length > 1 && (
-        <div className="seg robot-seg" role="group" aria-label="Selected robot">
-          {robots.map((r) => (
-            <button
-              key={r.id}
-              className={active === r.id ? 'on' : ''}
-              aria-pressed={active === r.id}
-              title={`${r.name}: ${STATE_LABEL[r.state]}. Panels show the selected robot.`}
-              onClick={() => selectRobot(r.id)}
-            >
-              <i className={r.state} />
-              {r.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="bar-wide">
+        <ModeSwitch />
+      </div>
+      <div className="bar-wide">
+        <RobotSwitch />
+      </div>
       <span className={`pill ${state}`} role="status">
         <i />
         {STATE_LABEL[state]}
       </span>
-      <span className="clock">t {simTime.toFixed(1)} s</span>
-      <button className="btn" onClick={reset}>
+      <span className="clock m-hide">t {simTime.toFixed(1)} s</span>
+      <button className="btn m-hide" onClick={reset}>
         Reset
       </button>
       <button

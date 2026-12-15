@@ -174,6 +174,21 @@ Every command, refusal, state change, step and line message with its simulated t
 first. In a multi-robot cell each line starts with the robot name; line-level messages start
 with "Line:". Warnings are amber and errors red.
 
+## On a phone
+
+On screens up to 700 px wide the layout changes so one page shows at a time:
+
+- **Top bar** keeps only the title, the controller state and STOP.
+- **3D view** stays at the top of every page; the 3D view page gives it the whole screen.
+- **Bottom navigation bar** has an icon for each page: 3D view, Jog, Scenario, Program,
+  Monitor, Graphs, Faults and Log. Swipe the icons sideways to reach the rest; there is no
+  visible scrollbar. The Faults icon shows a badge while faults are active.
+- **More**, pinned on the right of the bar, opens the side menu: cell, operating mode, robot
+  selection, every page by name, and Reset. Tap outside the menu, the close button or press
+  Esc to close it.
+
+The panel toggles in the 3D view are hidden on phones because the bottom bar replaces them.
+
 ## Messages (toasts)
 
 When a command is refused, a short message appears at the bottom of the screen with the
