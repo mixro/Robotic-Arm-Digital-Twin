@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { PartId } from '../types/robot';
 
 export type CameraPreset = 'iso' | 'front' | 'side' | 'top';
-export type JobTab = 'program' | 'pick-place' | 'graphs' | 'faults';
+export type JobTab = 'script' | 'program' | 'pick-place' | 'graphs' | 'faults';
 export type PanelId = 'left' | 'right' | 'bottom';
 export type PanelVisibility = Record<PanelId, boolean>;
 /** Phone layout: which section fills the screen under the 3D view (chosen from the bottom bar). */

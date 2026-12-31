@@ -3,10 +3,12 @@ import { useUiStore, type JobTab } from '../../store/uiStore';
 import { FaultsPanel } from '../faults/FaultsPanel';
 import { MotionGraphs } from '../graphs/MotionGraphs';
 import { ProgramPanel } from '../program/ProgramPanel';
+import { ScriptPanel } from '../script/ScriptPanel';
 import { ScenarioPanel } from '../workcell/ScenarioPanel';
 
 const TABS: { id: JobTab; label: string }[] = [
   { id: 'pick-place', label: 'Scenario' },
+  { id: 'script', label: 'Instructions' },
   { id: 'program', label: 'Program' },
   { id: 'graphs', label: 'Graphs' },
   { id: 'faults', label: 'Faults' },
@@ -16,6 +18,7 @@ export function BottomPanel() {
   const events = useRobotStore((s) => s.events);
   const tab = useUiStore((s) => s.jobTab);
   const setTab = useUiStore((s) => s.setJobTab);
+  const layoutId = useRobotStore((s) => s.layout.id);
   const faultCount = useRobotStore((s) => s.faults.length);
   return (
     <section className="panel" id="scen">
@@ -34,6 +37,7 @@ export function BottomPanel() {
             </button>
           ))}
         </div>
+        {tab === 'script' && <ScriptPanel key={layoutId} />}
         {tab === 'program' && <ProgramPanel />}
         {tab === 'pick-place' && <ScenarioPanel />}
         {tab === 'graphs' && <MotionGraphs />}

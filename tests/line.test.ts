@@ -20,7 +20,9 @@ const run = (c: Cell, seconds: number) => {
 
 describe('conveyor line', () => {
   it('lists cells by number of arms', () => {
-    expect(CELL_LAYOUTS.map((l) => l.robots.length)).toEqual([1, 1, 2, 3]);
+    const counts = CELL_LAYOUTS.map((l) => l.robots.length);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
+    expect(new Set(CELL_LAYOUTS.map((l) => l.id)).size).toBe(CELL_LAYOUTS.length);
   });
 
   it('needs Auto or Simulation mode to start', () => {

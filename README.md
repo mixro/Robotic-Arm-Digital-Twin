@@ -13,6 +13,7 @@ with Vite, React, TypeScript, Three.js (React Three Fiber) and Zustand.
 
 Full system documentation is in [docs/](docs/README.md): [getting started](docs/getting-started.md),
 [user guide](docs/user-guide.md), [cells and scenarios](docs/scenarios.md),
+[writing your own instructions](docs/instructions.md),
 [teaching and programs](docs/programs.md), [safety and faults](docs/safety-and-faults.md),
 [reference](docs/reference.md), [architecture](docs/architecture.md),
 [development guide](docs/development.md) and [troubleshooting](docs/troubleshooting.md).
@@ -31,10 +32,21 @@ Requires Node 20 or newer.
 
 ## What works now
 
+### v0.8: one to ten arms, and your own instructions
+
+![Ten arms building cars](docs/images/car-assembly-10.png)
+
+- **1 to 10 arms**, each with at least four activities: pick and place, stacking, pallets, relays,
+  machine tending, welding, painting, circuit boards, engines, batteries and, for every number of
+  arms, car assembly. Choose both in the top bar
+- **Instructions tab**: write what each robot should do in plain lines (`PICK cube`,
+  `PLACE stand-b`), check it while typing, run, step, save, export and import. Robots work side by
+  side and wait for each other with signals. Every activity can be opened and edited this way
+- Six tools: two-finger gripper, suction cup, welding torch, spray gun, screwdriver and camera
+
 ### v0.7: conveyors, production lines and a program library
 
-- **Cell menu in the top bar**: choose the number of arms and the scenario:
-  1 arm · Pick and place, 1 arm · Conveyor sorting, 2 arms · Handover, 3 arms · Conveyor line
+- **Cells**: 1 arm · Pick and place, 1 arm · Conveyor sorting, 2 arms · Handover, 3 arms · Conveyor line
 - **Conveyor sorting (1 arm)**: a feeder puts parts on an infeed belt (blue good, red reject).
   Robot A picks each part at the end stop, stacks good parts on a 3 x 2 x 2 pallet and drops
   rejects in a bin. Full pallets are swapped and the bin is emptied automatically
@@ -50,7 +62,7 @@ Requires Node 20 or newer.
 ### Milestone 6: multi-robot cell
 
 - The app opens on the two-robot handover cell: Robot B stands 1100 mm away facing Robot A.
-  Switch cells with the **Cell** menu in the top bar. The status bar shows the version
+  Switch cells with the arms and activity menus in the top bar. The status bar shows the version
 - Handover job: Robot A brings the cube from Stand A to the shared handover table, Robot B
   takes it on to Stand B; the next cycle goes back the other way. Run one cycle or run
   continuously. Both robots' sequences are shown side by side
@@ -141,6 +153,7 @@ robot state; the 3D view and the panels only read it. See [docs/architecture.md]
 ```
 src/
   data/robots/          RobotDefinition: joints, limits, link visuals, poses
+  data/activities/      activities for 1 to 10 arms
   data/workcells/       stations and parts; cell layouts (robots, shared stations, job)
   simulation/           pure TypeScript engine (no React, no Three.js)
     kinematics/         forward and inverse kinematics, Jacobian, limits, workspace
@@ -148,6 +161,7 @@ src/
     motion/             commands, operating-state machine, teach points and programs
     workcell/           parts, grasp/release, pick-and-place sequence planning
     safety/             sphere-based collision checking, fault catalogue
+    script/             instruction language, planning and runner
     cell/               multi-robot cell: shared world, zone interlock, handover job,
                         conveyor line (belts, feeder, sort/inspect/palletize roles)
     clock/              fixed-step (1 ms) simulation clock
@@ -168,6 +182,7 @@ tests/                  Vitest unit tests
 | M5        | Fault injection, collision checking, workspace view, motion graphs          | Done   |
 | M6        | Multiple robots in a shared cell                                            | Done   |
 | 0.7       | Conveyors, 1-arm sorting and 3-arm line, program library, top-bar Cell menu | Done   |
+| 0.8       | 1 to 10 arms with 41 activities, tools, instructions written by the user    | Done   |
 
 The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model
 can replace `links[].visuals` later without changing the kinematics or the controller.

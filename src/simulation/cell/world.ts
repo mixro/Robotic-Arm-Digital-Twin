@@ -22,6 +22,16 @@ export class ZoneManager {
     return this.owners.get(zone) ?? null;
   }
 
+  release(zone: string, robot: string): void {
+    if (this.owners.get(zone) === robot) this.owners.delete(zone);
+  }
+
+  ownedBy(robot: string): string[] {
+    const out: string[] = [];
+    for (const [zone, owner] of this.owners) if (owner === robot) out.push(zone);
+    return out;
+  }
+
   releaseAll(robot: string): void {
     for (const [zone, owner] of this.owners) if (owner === robot) this.owners.delete(zone);
   }

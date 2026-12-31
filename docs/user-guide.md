@@ -4,13 +4,13 @@ The screen has five areas.
 
 ```
 ┌──────────────────────────── Top bar ────────────────────────────┐
-│ Title · Cell menu · Modes · Robot selector · State · Reset · STOP │
+│ Title · Arms, Activity · Modes · Robot selector · State · Reset · STOP │
 ├──────────────┬───────────────────────────────┬──────────────────┤
 │  Controls    │          3D view              │  Engineering     │
 │  (left)      │                               │  monitor (right) │
 │              ├───────────────────────────────┴──────────────────┤
-│              │  Job tabs (Scenario, Program,     │  Event log    │
-│              │  Graphs, Faults)                  │               │
+│              │  Job tabs (Scenario, Instructions,│  Event log    │
+│              │  Program, Graphs, Faults)         │               │
 └──────────────┴───────────────────────────────────┴───────────────┘
 ```
 
@@ -18,16 +18,16 @@ The screen has five areas.
 
 ![Top bar](images/top-bar.png)
 
-| Item           | What it does                                                                                                                                                                          |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Title          | App name, robot model (A6-700), "illustrative" and the version. Hover over it for the full disclaimer                                                                                 |
-| **Cell** menu  | Choose the number of arms and the scenario: 1 arm · Pick and place, 1 arm · Conveyor sorting, 2 arms · Handover, 3 arms · Conveyor line. Stop the robots and the job before switching |
-| Mode           | Manual, Teach, Auto, Simulation (see below). Mode is the same for every robot in the cell                                                                                             |
-| Robot selector | Shown when the cell has two or more robots. The dot shows each robot's state. The selected robot is the one the left and right panels show and control                                |
-| State pill     | Ready, Moving, Paused, E-stop or Fault for the selected robot                                                                                                                         |
-| t              | Simulated time in seconds                                                                                                                                                             |
-| **Reset**      | Clears an E-stop or an acknowledged fault on every robot                                                                                                                              |
-| **STOP**       | Emergency stop: halts all robots at once and discards their active moves (latched until Reset)                                                                                        |
+| Item                            | What it does                                                                                                                                                                                       |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Title                           | App name, robot model (A6-700), "illustrative" and the version. Hover over it for the full disclaimer                                                                                              |
+| **Arms** and **Activity** menus | Choose the number of arms (1 to 10) and what they do. All of them are listed in [cells and scenarios](scenarios.md). Stop the robots and the job before switching                                  |
+| Mode                            | Manual, Teach, Auto, Simulation (see below). Mode is the same for every robot in the cell                                                                                                          |
+| Robot selector                  | Shown when the cell has two or more robots; with more than three it shows letters only. The dot shows each robot's state. The selected robot is the one the left and right panels show and control |
+| State pill                      | Ready, Moving, Paused, E-stop or Fault for the selected robot                                                                                                                                      |
+| t                               | Simulated time in seconds                                                                                                                                                                          |
+| **Reset**                       | Clears an E-stop or an acknowledged fault on every robot                                                                                                                                           |
+| **STOP**                        | Emergency stop: halts all robots at once and discards their active moves (latched until Reset)                                                                                                     |
 
 ### Operating modes
 
@@ -120,6 +120,9 @@ appears over the view while a fault is active.
 | Object                 | Look                                                                     |
 | ---------------------- | ------------------------------------------------------------------------ |
 | Stand / handover table | Grey box with a green target square                                      |
+| Rack                   | Low table beside a robot with the parts it uses                          |
+| Line and stops         | Track that carries products, with yellow marks at each stop              |
+| Machine                | Machine tool that works on a part while its lamp is on                   |
 | Conveyor               | Grey frame on legs with a dark belt; the cleats move while the belt runs |
 | Inspection gate        | Two amber posts and a beam over the transfer belt                        |
 | Pallet                 | Wooden deck on a stand, with the slot grid marked                        |
@@ -146,6 +149,12 @@ Shows the selected robot in real time.
 
 Runs the job of the current cell. Its content depends on the cell. See
 [cells and scenarios](scenarios.md).
+
+### Instructions tab
+
+Write what every robot should do, one instruction per line, and run it. The tab checks the text
+while you type, can add lines from lists, and saves, exports and imports your work. See
+[writing your own instructions](instructions.md).
 
 ### Program tab
 
@@ -180,7 +189,7 @@ On screens up to 700 px wide the layout changes so one page shows at a time:
 
 - **Top bar** keeps a menu icon (opens the side menu), the title, the controller state and STOP.
 - **3D view** stays at the top of every page; the 3D view page gives it the whole screen.
-- **Bottom navigation bar** has an icon for each page: 3D view, Jog, Scenario, Program,
+- **Bottom navigation bar** has an icon for each page: 3D view, Jog, Scenario, Instructions, Program,
   Monitor, Graphs, Faults and Log. Swipe the icons sideways to reach the rest; there is no
   visible scrollbar. The Faults icon shows a badge while faults are active.
 - **Collapse** (the arrow at the top right of an open page) closes the page so the 3D view

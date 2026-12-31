@@ -18,13 +18,15 @@ export function App() {
   const multi = useRobotStore((s) => s.layout.job !== 'pick-place');
   // Graphs, the two-robot step lists and the line panel need more height.
   const tallBottom = useUiStore(
-    (s) => s.jobTab === 'graphs' || (multi && s.jobTab === 'pick-place'),
+    (s) => s.jobTab === 'graphs' || s.jobTab === 'script' || (multi && s.jobTab === 'pick-place'),
   );
+  const scriptTab = useUiStore((s) => s.jobTab === 'script');
   const hidden = [
     !panels.left && 'hide-left',
     !panels.right && 'hide-right',
     !panels.bottom && 'hide-bottom',
     panels.bottom && tallBottom && 'tall-bottom',
+    scriptTab && 'script-tab',
     `m-${mobilePage}`,
   ]
     .filter(Boolean)

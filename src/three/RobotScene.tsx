@@ -2,11 +2,11 @@ import { OrbitControls } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Matrix4 } from 'three';
+import { Matrix4, Object3D } from 'three';
 import type { Mat4 } from '../utils/math';
 import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
-import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET } from './CameraRig';
+import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET, cellBounds } from './CameraRig';
 import { RobotModel } from './RobotModel';
 import { Workcell } from './Workcell';
 import { PlannedPath } from './overlays/PlannedPath';
@@ -23,27 +23,45 @@ function SimulationDriver() {
 }
 
 function Environment() {
+  const layout = useRobotStore((s) => s.layout);
+  const target = useMemo(() => new Object3D(), []);
+  // Shadows, floor, grid and fog grow with the cell, from one arm to a ten-arm line.
+  const b = cellBounds(layout);
+  const cx = (b.x0 + b.x1) / 2000;
+  const cz = -(b.y0 + b.y1) / 2000;
+  const reach = Math.max(1.5, (Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2000) * 1.15);
+  const k = reach / 1.5;
+  const grid = Math.max(4, Math.ceil(reach * 2 + 1));
   return (
     <>
       <color attach="background" args={[0x0b0d10]} />
-      <fog attach="fog" args={[0x0b0d10, 4, 9]} />
+      <fog attach="fog" args={[0x0b0d10, 4 * k, 9 * k]} />
       <hemisphereLight args={[0xdfe8ff, 0x20242a, 0.9]} />
       <directionalLight
-        position={[1.8, 3, 1.6]}
+        key={layout.id}
+        position={[cx + 1.8 * k, 3 * k, cz + 1.6 * k]}
+        target={target}
         intensity={2.2}
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-1.5}
-        shadow-camera-right={1.5}
-        shadow-camera-top={1.5}
-        shadow-camera-bottom={-1.5}
+        shadow-camera-left={-reach}
+        shadow-camera-right={reach}
+        shadow-camera-top={reach}
+        shadow-camera-bottom={-reach}
+        shadow-camera-far={12 * k}
+        shadow-bias={-0.0005}
       />
       <directionalLight position={[-2, 1.5, -2]} intensity={0.6} color={0xffc9a0} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[12, 12]} />
+      <primitive object={target} position={[cx, 0, cz]} />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0, cz]} receiveShadow>
+        <planeGeometry args={[12 * k, 12 * k]} />
         <meshStandardMaterial color={0x14171b} roughness={0.95} />
       </mesh>
-      <gridHelper args={[4, 40, 0x39414b, 0x22282f]} position={[0, 0.001, 0]} />
+      <gridHelper
+        key={grid}
+        args={[grid, grid * 10, 0x39414b, 0x22282f]}
+        position={[Math.round(cx * 10) / 10, 0.001, Math.round(cz * 10) / 10]}
+      />
     </>
   );
 }

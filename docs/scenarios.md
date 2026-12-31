@@ -1,20 +1,98 @@
 # Cells and scenarios
 
 A **cell** is a layout of robots, stations (stands, tables, conveyors, pallets, bins) and parts,
-plus the job that runs in it. Choose the cell with the **Cell** menu in the top bar; the menu is
-grouped by number of arms. Run its job from the **Scenario** tab at the bottom.
+plus the job that runs in it. Choose the number of arms and the activity with the two menus in the top bar. Run its job from the **Scenario** tab at the bottom.
 
-| Cell             | Arms | Job                                                        | Scenario tab            |
-| ---------------- | ---- | ---------------------------------------------------------- | ----------------------- |
-| Pick and place   | 1    | Move a cube between two stands                             | Pick and place sequence |
-| Conveyor sorting | 1    | Sort fed parts: good on a pallet, rejects in a bin         | Line panel              |
-| Handover         | 2    | Pass a cube from Robot A to Robot B through a shared table | Handover panel          |
-| Conveyor line    | 3    | Sort, inspect at a gate, palletize                         | Line panel              |
+## All activities
+
+There are cells for every number of arms from one to ten, with at least four activities each, and
+a car assembly for every number.
+
+![Ten arms building cars](images/car-assembly-10.png)
+
+| Arms | Activity            | What happens                                                                                       |
+| ---- | ------------------- | -------------------------------------------------------------------------------------------------- |
+| 1    | Pick and place      | One robot moves a cube between two stands.                                                         |
+| 1    | Conveyor sorting    | Parts arrive on a conveyor. Robot A puts good parts (blue) on a pallet and rejects (red) in a bin. |
+| 1    | Stack a tower       | One arm stacks four coloured cubes on top of each other.                                           |
+| 1    | Machine tending     | One arm loads blanks into a CNC machine, waits, and takes the finished parts out.                  |
+| 1    | Car assembly        | One arm fits the engine, both doors and four wheels to a car.                                      |
+| 2    | Handover            | Robot A passes a cube to Robot B through a shared handover table.                                  |
+| 2    | Shared pallet       | Two arms stack boxes on one pallet and take turns over it.                                         |
+| 2    | Frame welding       | One arm sets the posts of a steel frame, the other welds their feet.                               |
+| 2    | Car assembly        | Two arms, one on each side, fit doors and wheels to two cars.                                      |
+| 3    | Conveyor line       | Robot A sorts, Robot C inspects at a gate on the transfer conveyor, Robot B palletizes.            |
+| 3    | Relay               | Three arms pass cans from table to table and check each one on the way.                            |
+| 3    | Paint shop          | One arm closes the body, one sprays it, one inspects the coat.                                     |
+| 3    | Car assembly        | Three arms at two stops: engine and seats, then doors, then wheels.                                |
+| 4    | Two pallet bays     | Two pairs of arms stack boxes and cartons, one pallet per pair.                                    |
+| 4    | Machine shop        | Two CNC machines, each with an arm that loads and an arm that unloads.                             |
+| 4    | Circuit board       | Processor, memory and capacitors are placed and soldered on two boards.                            |
+| 4    | Car assembly        | Four arms at two stops: engine, seats and doors, then cabin, hood and wheels.                      |
+| 5    | Bottle relay        | Five arms hand bottles down the line; the third one checks each bottle.                            |
+| 5    | Frame welding       | Posts, welds, beams and a top plate make a steel frame at three stops.                             |
+| 5    | Engine assembly     | Pistons, gasket, cylinder head, bolts and pulleys go into two engines.                             |
+| 5    | Car assembly        | Five arms at three stops, with a pair of wheels fitted from each side.                             |
+| 6    | Three pallet bays   | Three pairs of arms stack boxes, cans and cartons.                                                 |
+| 6    | Battery pack        | Modules, busbars, glue, covers and screws make two electric-car batteries.                         |
+| 6    | Body shop           | Doors and cabin are set and welded: two welders and a third for the windscreen.                    |
+| 6    | Car assembly        | Six arms at three stops: inside first, then the shell, then the wheels.                            |
+| 7    | Carton relay        | Seven arms pass cartons down a zigzag of tables, with two checks on the way.                       |
+| 7    | Order packing       | Six arms each put one item in every crate, and a camera checks the order.                          |
+| 7    | Circuit board       | Four arms place the parts, two solder them, and a camera tests each board.                         |
+| 7    | Car assembly        | Seven arms at four stops, ending with a camera check of the finished car.                          |
+| 8    | Machine shop        | Four CNC machines, each with an arm that loads and an arm that unloads.                            |
+| 8    | Battery pack        | Welded busbars, sealant, covers and screws, with a final camera check.                             |
+| 8    | Body and paint shop | Doors, welding, cabin and paint: two bodies leave in two colours.                                  |
+| 8    | Car assembly        | Eight arms at four stops: inside, doors, shell and wheels.                                         |
+| 9    | Box relay           | Nine arms pass boxes from one end of the hall to the other.                                        |
+| 9    | Frame welding       | Four welding steps, a top plate, paint and a check make two steel frames.                          |
+| 9    | Engine assembly     | Nine arms build two engines, from the pistons to the final check.                                  |
+| 9    | Car assembly        | Nine arms at five stops, with a paint stop before bumpers and wheels.                              |
+| 10   | Distribution centre | Five pairs of arms fill five pallets with five kinds of goods.                                     |
+| 10   | Battery factory     | The complete battery pack: modules, busbars, covers, screws, paint and check.                      |
+| 10   | Body and paint shop | Ten arms weld, close, paint and check two car bodies.                                              |
+| 10   | Car assembly        | The full factory: ten arms build three cars in three colours, from engine to wheels.               |
+
+**Pick and place**, **Conveyor sorting**, **Handover** and **Conveyor line** have their own panels,
+described below. All the others are written as instructions, and work as described in the next
+section.
+
+## Activities written as instructions
+
+1. Choose the number of arms and the activity in the top bar. Speed is set to 100%.
+2. Press **Run** in the Scenario tab. The app switches to Simulation mode if needed.
+
+| Button                              | What it does                                                  |
+| ----------------------------------- | ------------------------------------------------------------- |
+| **Run**                             | One cycle: build all the products, or move all the parts      |
+| **Run nonstop**                     | Start again with fresh parts after every cycle                |
+| **Pause**, **Stop**, **Reset cell** | Hold, stop (then continue), put everything back               |
+| **Edit instructions**               | Open the activity's text in the Instructions tab to change it |
+
+The table shows each robot, its job and tool, what it is doing now, and whether it is running,
+waiting or done.
+
+There are three kinds of cell:
+
+- **Lines** (car, engine, battery, circuit board, frame, crate): products stand on a track and move
+  from stop to stop. One or two robots work at each stop. The track moves only after every robot
+  has reported that it is finished and clear.
+- **Relays** (cans, bottles, cartons, boxes): parts go from table to table, from one robot to the
+  next.
+- **Bays** (pallets, machines): pairs of robots share a pallet or a machine and take turns.
+
+Robots carry the tool their job needs: a two-finger gripper, a suction cup for flat parts, a
+welding torch, a spray gun, a screwdriver or a camera.
+
+To write your own, see [Writing your own instructions](instructions.md).
+
+---
 
 All coordinates below are world coordinates in mm (X forward from Robot A, Y to its left,
 Z up). Robot A always stands at the origin facing +X.
 
-**Before running any job:** set the mode to **Auto** or **Simulation**. For a quick demonstration
+**Before running one of the four jobs below:** set the mode to **Auto** or **Simulation**. For a quick demonstration
 raise the speed override to 100% in _Poses and motion_. Switching cells needs every robot and
 job stopped.
 

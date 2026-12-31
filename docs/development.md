@@ -18,7 +18,9 @@ src/
   data/
     robots/                 RobotDefinition of the illustrative arm (joints, links, gripper, poses)
     workcells/              stations, parts and cell layouts (pick-place, handover, line cells)
+    activities/             activities for 1 to 10 arms and the builders that lay them out
     programs/               demo rectangle and the program library
+    scripts/                example instructions
   simulation/               engine: plain TypeScript, no React or Three.js
     kinematics/             FK, IK, Jacobian, limits, workspace envelope
     trajectory/             motion profiles, PTP and LIN planning
@@ -26,6 +28,7 @@ src/
     workcell/               parts, grasp and release, sequence planners
     safety/                 collision checking and the fault catalogue
     cell/                   Cell (multi-robot), shared world and zones, ProductionLine
+    script/                 instruction language, planning and runner
     clock/                  fixed-step clock
   store/                    Zustand stores and hooks (robot state, UI state, history)
   three/                    3D scene: robots, gripper, workcell, overlays, camera
@@ -49,20 +52,23 @@ npx vitest run tests/line.test.ts   # one file
 npm run test:watch
 ```
 
-| File                                      | Covers                                                           |
-| ----------------------------------------- | ---------------------------------------------------------------- |
-| `fk.test.ts`, `fk-renderer.test.ts`       | Forward kinematics; renderer matches FK                          |
-| `limits.test.ts`                          | Joint limits                                                     |
-| `ik.test.ts`, `cartesian.test.ts`         | IK and Cartesian jogging                                         |
-| `trajectory.test.ts`, `motion-m3.test.ts` | Profiles, PTP, LIN, programs                                     |
-| `controller.test.ts`                      | Modes, states, E-stop                                            |
-| `pick-place.test.ts`                      | Workcell geometry, gripping, the 10-step sequence                |
-| `safety.test.ts`                          | Collisions and faults                                            |
-| `multi-robot.test.ts`                     | Cell, placement, zones, handover job                             |
-| `line.test.ts`                            | Belts, feeder, sorting, 3-arm line, Stop/E-stop, program library |
+| File                                              | Covers                                                           |
+| ------------------------------------------------- | ---------------------------------------------------------------- |
+| `fk.test.ts`, `fk-renderer.test.ts`               | Forward kinematics; renderer matches FK                          |
+| `limits.test.ts`                                  | Joint limits                                                     |
+| `ik.test.ts`, `cartesian.test.ts`                 | IK and Cartesian jogging                                         |
+| `trajectory.test.ts`, `motion-m3.test.ts`         | Profiles, PTP, LIN, programs                                     |
+| `controller.test.ts`                              | Modes, states, E-stop                                            |
+| `pick-place.test.ts`                              | Workcell geometry, gripping, the 10-step sequence                |
+| `safety.test.ts`                                  | Collisions and faults                                            |
+| `multi-robot.test.ts`                             | Cell, placement, zones, handover job                             |
+| `line.test.ts`                                    | Belts, feeder, sorting, 3-arm line, Stop/E-stop, program library |
+| `script.test.ts`, `script-edit.test.ts`           | Instruction language, runner, builder edits                      |
+| `activities-1.test.ts` to `activities-10.test.ts` | Every activity runs to its end with every part in place          |
 
 Many tests simulate whole cycles at 1 ms steps, so the test timeout is 30 s
-(`vite.config.ts`). The full suite takes about 15 s locally.
+(`vite.config.ts`). The activity tests are split by number of arms so
+they run in parallel. The full suite takes about a minute locally.
 
 ## Checks before pushing
 
@@ -100,6 +106,34 @@ it), update the README and these docs, make sure CI is green on `development`, t
 4. Check reach: every pick and place point must be within about 600 mm of the robot base at
    the working height. Run the line in a test for a minute of simulated time and assert that
    `lineSnapshot().error` is null (see `tests/line.test.ts`).
+
+### Add an activity
+
+1. Add an entry to the file for its number of arms in `src/data/activities/`. For a line, call
+   `lineCell()` with a product type and, per stop, the work of the robot on each side:
+
+   ```ts
+   lineCell({
+     id: 'car-2',
+     name: 'Car assembly',
+     description: 'Two arms fit doors and wheels to two cars.',
+     product: CAR,
+     count: 2,
+     stops: [[job.doorRight, job.doorLeft]],
+   });
+   ```
+
+   Common jobs are in `jobs.ts`; part and product types are in `parts.ts`. For anything the
+   builders do not cover, write a `CellLayout` with `job: 'script'` and a `script` text.
+
+2. The `activities-N.test.ts` file for that number of arms picks it up by itself: it runs the
+   activity to the end and checks that every part is in place.
+
+### Add an instruction
+
+Add the keyword and its parsing in `simulation/script/language.ts`, its plan in `plans.ts` (or its
+handling in `runner.ts` if it does not move a robot), a line in `InstructionHelp.tsx`, a form in
+`InstructionBuilder.tsx`, and a row in [instructions.md](instructions.md).
 
 ### Add a robot role
 

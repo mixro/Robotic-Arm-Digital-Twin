@@ -15,6 +15,7 @@ import {
   MoreIcon,
   ProgramIcon,
   ScenarioIcon,
+  ScriptIcon,
   ViewIcon,
 } from './icons';
 
@@ -32,6 +33,7 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'view', label: '3D view', page: 'view', Icon: ViewIcon },
   { key: 'controls', label: 'Jog', page: 'controls', Icon: JogIcon },
   { key: 'pick-place', label: 'Scenario', page: 'jobs', tab: 'pick-place', Icon: ScenarioIcon },
+  { key: 'script', label: 'Instructions', page: 'jobs', tab: 'script', Icon: ScriptIcon },
   { key: 'program', label: 'Program', page: 'jobs', tab: 'program', Icon: ProgramIcon },
   { key: 'monitor', label: 'Monitor', page: 'monitor', Icon: MonitorIcon },
   { key: 'graphs', label: 'Graphs', page: 'jobs', tab: 'graphs', Icon: GraphsIcon },

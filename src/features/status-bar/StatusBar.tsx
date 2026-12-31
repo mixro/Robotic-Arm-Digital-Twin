@@ -51,7 +51,11 @@ export function RobotSwitch() {
   const selectRobot = useRobotStore((s) => s.selectRobot);
   if (robots.length < 2) return null;
   return (
-    <div className="seg robot-seg" role="group" aria-label="Selected robot">
+    <div
+      className={`seg robot-seg${robots.length > 3 ? ' many' : ''}`}
+      role="group"
+      aria-label="Selected robot"
+    >
       {robots.map((r) => (
         <button
           key={r.id}
@@ -61,7 +65,7 @@ export function RobotSwitch() {
           onClick={() => selectRobot(r.id)}
         >
           <i className={r.state} />
-          {r.name}
+          {robots.length > 3 ? r.id : r.name}
         </button>
       ))}
     </div>

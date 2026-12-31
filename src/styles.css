@@ -1633,3 +1633,316 @@ main.hide-bottom #scen {
     transition: none;
   }
 }
+
+/* ---- Instructions tab: write, check and run your own programs */
+main.tall-bottom.script-tab {
+  --bottom-h: clamp(330px, 46vh, 520px);
+}
+.script .row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.script-head {
+  margin-top: 4px;
+}
+.script-run {
+  margin: 6px 0;
+}
+.script-name,
+.builder input,
+.builder select {
+  background: var(--pn2);
+  border: 1px solid var(--ln);
+  border-radius: 7px;
+  padding: 5px 8px;
+  min-height: 32px;
+  min-width: 0;
+}
+.script-name {
+  flex: 1 1 160px;
+  max-width: 280px;
+}
+.script-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(230px, 300px);
+  gap: 12px;
+}
+.script-main,
+.script-side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.script-side {
+  overflow: auto;
+}
+.script-side > .seg {
+  align-self: flex-start;
+  flex: none;
+}
+.script-editor {
+  flex: 1 1 auto;
+  min-height: 120px;
+  display: flex;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  background: #0c0f12;
+  overflow: hidden;
+  font:
+    13px/20px 'IBM Plex Mono',
+    ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+}
+.script-editor:focus-within {
+  border-color: var(--blu);
+}
+.script-editor textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  resize: none;
+  border: 0;
+  outline: 0;
+  margin: 0;
+  padding: 6px 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  white-space: pre;
+  tab-size: 2;
+}
+.script-gutter {
+  flex: none;
+  overflow: hidden;
+  padding: 6px 0;
+  background: var(--pn);
+  color: #6d7783;
+  text-align: right;
+  user-select: none;
+}
+.script-gutter div {
+  height: 20px;
+  min-width: 52px;
+  padding: 0 7px 0 5px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.script-gutter b {
+  color: var(--or);
+  font-weight: 600;
+}
+.script-gutter .at {
+  background: rgba(255, 122, 26, 0.16);
+  color: var(--ink);
+}
+.script-gutter .error {
+  background: rgba(229, 72, 77, 0.4);
+  color: #fff;
+}
+.script-gutter .warning {
+  background: rgba(245, 165, 36, 0.3);
+  color: #fff;
+}
+.script-messages {
+  flex: none;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 72px;
+  overflow: auto;
+  font-size: 13px;
+}
+.script-messages li {
+  color: #ffb3b3;
+  padding: 2px 0;
+}
+.script-messages li.warning {
+  color: #f7cf85;
+}
+.script-messages button {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin-right: 8px;
+  color: var(--blu);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.builder {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.builder label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.builder label span {
+  color: var(--q);
+  font-size: 12px;
+}
+.builder-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 8px;
+}
+.builder code {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  color: var(--or2);
+}
+.script-help dl {
+  margin: 0;
+}
+.script-help dt {
+  font:
+    12.5px/1.4 'IBM Plex Mono',
+    ui-monospace,
+    monospace;
+  color: var(--or2);
+  overflow-wrap: anywhere;
+}
+.script-help dd {
+  margin: 0 0 7px;
+  color: var(--q);
+  font-size: 13px;
+}
+.script-help h3 {
+  font-size: 13px;
+  margin: 10px 0 4px;
+}
+.script-help p {
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--q);
+  overflow-wrap: anywhere;
+}
+.script-help p b {
+  color: var(--ink);
+  font-weight: 500;
+}
+@media (max-width: 700px) {
+  /* The page scrolls as a whole, so nothing inside may shrink. */
+  main.m-jobs #scen .jobs:has(.script),
+  .jobs .program.script,
+  .script-grid,
+  .script-main,
+  .script-side {
+    flex: none;
+    min-height: auto;
+    overflow: visible;
+  }
+  .script-grid {
+    display: flex;
+    flex-direction: column;
+  }
+  .script-editor {
+    flex: none;
+    height: 230px;
+    /* 16 px stops phones from zooming in on focus. */
+    font-size: 16px;
+  }
+  .script-head {
+    padding-right: 44px;
+  }
+  .script-name,
+  .builder input,
+  .builder select {
+    font-size: 16px;
+    min-height: 40px;
+  }
+}
+@media (min-width: 701px) {
+  main.script-tab #scen {
+    grid-template-columns: minmax(0, 1fr) minmax(170px, 0.28fr);
+  }
+  .script .btn,
+  .script-name,
+  .script select {
+    min-height: 30px;
+    padding: 3px 9px;
+    font-size: 13px;
+  }
+  .script-head,
+  .script-run {
+    margin: 0 0 6px;
+  }
+  .script-head select {
+    width: 90px;
+  }
+}
+
+/* ---- Cell picker (arms, activity) and up to ten robots in the top bar */
+.cellmenu {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.cellmenu .cell-arms {
+  min-width: 88px;
+}
+.cellmenu .cell-activity {
+  min-width: 0;
+  max-width: 190px;
+}
+.robot-seg.many button {
+  padding-left: 7px;
+  padding-right: 8px;
+  gap: 4px;
+}
+@media (min-width: 701px) and (max-width: 1500px) {
+  .statusbar:has(.robot-seg.many) {
+    gap: 8px;
+  }
+  .statusbar:has(.robot-seg.many) .clock,
+  .statusbar:has(.robot-seg.many) .brand small {
+    display: none;
+  }
+}
+/* Tablets and small laptops: the menus move to a second row, STOP stays top right */
+@media (min-width: 701px) and (max-width: 1250px) {
+  .app {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .statusbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .statusbar > * {
+    flex-shrink: 0;
+  }
+  .statusbar .brand {
+    margin-right: auto;
+  }
+  .statusbar::after {
+    content: '';
+    flex: 0 0 100%;
+  }
+  .statusbar .bar-wide > * {
+    order: 1;
+    flex-shrink: 0;
+  }
+}
+@media (max-width: 700px) {
+  .sm-body .cellmenu {
+    flex-direction: column;
+  }
+  .sm-body .cellmenu .cell-activity {
+    max-width: none;
+  }
+  .sm-body .robot-seg.many {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+}

@@ -1,3 +1,4 @@
+import { ACTIVITIES } from '../activities';
 import type { CellLayout } from '../../types/workcell';
 import { conveyorLineLayout, sortingLayout } from './line-cells';
 import { pickPlaceCell } from './pick-place-cell';
@@ -57,4 +58,5 @@ export const CELL_LAYOUTS: CellLayout[] = [
   sortingLayout,
   handoverLayout,
   conveyorLineLayout,
-];
+  ...ACTIVITIES,
+].sort((a, b) => a.robots.length - b.robots.length);

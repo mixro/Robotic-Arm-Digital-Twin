@@ -4,6 +4,7 @@ import { shallow } from 'zustand/shallow';
 import { CELL_LAYOUTS, handoverLayout } from '../data/workcells/handover-cell';
 import { illustrativeArm } from '../data/robots/illustrative-6axis';
 import { Cell, isCellWide, type HandoverJobSnapshot } from '../simulation/cell/cell';
+import type { ScriptSnapshot } from '../simulation/script/runner';
 import type { LineSnapshot } from '../simulation/cell/line';
 import { createFixedStepClock } from '../simulation/clock/fixedStepClock';
 import { forwardKinematics, type ForwardKinematicsResult } from '../simulation/kinematics/fk';
@@ -17,7 +18,8 @@ import type {
 } from '../simulation/motion/types';
 import type { WorkObjectSnapshot } from '../simulation/workcell/objects';
 import type { RobotDefinition } from '../types/robot';
-import type { CellLayout, WorkcellDefinition } from '../types/workcell';
+import type { ToolEffect } from '../simulation/workcell/pickPlace';
+import type { CellLayout, ToolKind, WorkcellDefinition } from '../types/workcell';
 import type { Mat4 } from '../utils/math';
 import { clearHistory, recordSample } from './motionHistory';
 
@@ -32,6 +34,9 @@ export interface RobotSummary {
   state: ControllerState;
   mode: OperatingMode;
   scenario: ScenarioSnapshot;
+  tool: ToolKind;
+  /** What the tool is doing right now (sparks, spray ...). */
+  effect: ToolEffect | null;
 }
 
 /**
@@ -53,9 +58,22 @@ export interface RobotStore extends ControllerSnapshot {
   job: HandoverJobSnapshot | null;
   /** Conveyor line state (line cells only). */
   line: LineSnapshot | null;
+  /** The loaded instructions (the cell's activity or the user's) and how far they are. */
+  script: ScriptSnapshot;
+  /** Text of the loaded instructions. */
+  scriptSource: string;
   /** The only way UI code changes the robots. Cell-wide commands go to every robot. */
   dispatch: (cmd: RobotCommand) => CommandResult;
   runJob: (continuous: boolean) => CommandResult;
+  /**
+   * Run the user's instructions from a clean cell, or continue the same text after a Stop.
+   * Switches to Simulation mode if the robots are in Manual or Teach.
+   */
+  runText: (
+    source: string,
+    title: string,
+    how: { continuous?: boolean; single?: boolean },
+  ) => CommandResult;
   selectRobot: (id: string) => void;
   /** Switch to another cell layout (robots must be stopped). */
   loadLayout: (id: string) => CommandResult;
@@ -67,6 +85,13 @@ export interface RobotStore extends ControllerSnapshot {
 let cell = new Cell(handoverLayout, illustrativeArm);
 let active = cell.robots[0].id;
 const clock = createFixedStepClock(0.001);
+
+/** Running instructions needs an automatic mode: go to Simulation from Manual or Teach. */
+const ensureAutomatic = (): CommandResult => {
+  const { mode } = cell.robots[0].controller.status();
+  if (mode === 'auto' || mode === 'simulation') return { ok: true };
+  return cell.broadcast({ type: 'SET_MODE', mode: 'simulation' });
+};
 
 const derive = () => {
   const ctrl = cell.robot(active).controller;
@@ -82,6 +107,8 @@ const derive = () => {
       state: s.state,
       mode: s.mode,
       scenario: s.scenario,
+      tool: r.controller.tool,
+      effect: r.controller.effect,
     };
   });
   return {
@@ -96,6 +123,8 @@ const derive = () => {
     cellObjects: cell.objectSnapshots(),
     job: cell.layout.job === 'handover' ? cell.jobSnapshot() : null,
     line: cell.lineSnapshot(),
+    script: cell.scriptSnapshot(),
+    scriptSource: cell.script.loadedSource,
   };
 };
 
@@ -113,8 +142,40 @@ export const useRobotStore = create<RobotStore>()((set, get) => ({
     set(derive());
     return result;
   },
+  runText: (source, title, { continuous = false, single = false }) => {
+    const result = ((): CommandResult => {
+      const s = cell.scriptSnapshot();
+      const same = s.custom && cell.script.loadedSource === source && !s.error;
+      if (same && s.running) return cell.runScript(continuous, single);
+      if (cell.busy) return { ok: false, reason: 'Stop the running job first.' };
+      const ready = ensureAutomatic();
+      if (!ready.ok) return ready;
+      if (!(same && s.interrupted)) {
+        const reset = cell.resetParts();
+        if (!reset.ok) return reset;
+        const compiled = cell.loadScript(source, title, true);
+        const bad = compiled.messages.find((m) => m.level === 'error');
+        if (bad) return { ok: false, reason: `Line ${bad.line}: ${bad.message}` };
+      }
+      return cell.runScript(continuous, single);
+    })();
+    set(derive());
+    return result;
+  },
   runJob: (continuous) => {
-    const result = cell.runJob(continuous);
+    const result = ((): CommandResult => {
+      if (cell.layout.job !== 'script') return cell.runJob(continuous);
+      if (cell.busy) return { ok: false, reason: 'Stop the running job first.' };
+      const ready = ensureAutomatic();
+      if (!ready.ok) return ready;
+      const s = cell.scriptSnapshot();
+      if (s.custom || s.error) {
+        const reset = cell.resetParts();
+        if (!reset.ok) return reset;
+        cell.loadScript(cell.layout.script ?? '', cell.layout.name, false);
+      }
+      return cell.runJob(continuous);
+    })();
     set(derive());
     return result;
   },
@@ -132,12 +193,14 @@ export const useRobotStore = create<RobotStore>()((set, get) => ({
       const s = r.controller.status();
       return s.state === 'moving' || s.state === 'paused';
     });
-    if (busy || cell.line?.isRunning || cell.jobSnapshot().running)
+    if (busy || cell.busy)
       return { ok: false, reason: 'Stop the robots before changing the cell.' };
     const mode = cell.robots[0].controller.status().mode;
     cell = new Cell(layout, illustrativeArm);
     // Keep the operating mode the operator had chosen.
     cell.broadcast({ type: 'SET_MODE', mode });
+    // Activities are choreographed for full speed; the slider still slows them down.
+    if (layout.job === 'script') cell.broadcast({ type: 'SET_SPEED', value: 1 });
     active = cell.robots[0].id;
     clearHistory();
     set(derive());

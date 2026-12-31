@@ -27,20 +27,25 @@ export function cellBounds(layout: CellLayout) {
   };
   for (const r of layout.robots) add(r.position[0], r.position[1], 400);
   for (const s of layout.workcell.stations) {
+    // The line runs on past the robots at both ends: frame the stops, not its full length.
+    if (layout.track && s.kind === 'conveyor') continue;
     add(s.center[0] - s.size[0] / 2, s.center[1] - s.size[1] / 2, 0);
     add(s.center[0] + s.size[0] / 2, s.center[1] + s.size[1] / 2, 0);
   }
   return { x0, x1, y0, y1 };
 }
 
-/** Camera presets framed on a cell: centred on its middle and pulled back for its size. */
-export function presetFor(preset: CameraPreset, layout: CellLayout) {
+/**
+ * Camera presets framed on a cell: centred on its middle and pulled back for its size, and
+ * further in a view that is narrower than it is tall (a phone).
+ */
+export function presetFor(preset: CameraPreset, layout: CellLayout, aspect = 1) {
   if (layout.id === 'single') return { position: CAMERA_PRESETS[preset], target: CAMERA_TARGET };
   const b = cellBounds(layout);
   // Robot frame (x, y) is Three.js (x, -z) in metres.
   const target: [number, number, number] = [(b.x0 + b.x1) / 2000, 0.3, -(b.y0 + b.y1) / 2000];
   const p = CAMERA_PRESETS[preset];
-  const k = Math.max(1, Math.max(b.x1 - b.x0, b.y1 - b.y0) / 1650);
+  const k = Math.max(1, Math.max(b.x1 - b.x0, b.y1 - b.y0) / 1650) * Math.max(1, 0.85 / aspect);
   const position: [number, number, number] = [
     target[0] + (p[0] - CAMERA_TARGET[0]) * k,
     target[1] + (p[1] - CAMERA_TARGET[1]) * k,
@@ -50,11 +55,17 @@ export function presetFor(preset: CameraPreset, layout: CellLayout) {
 }
 
 export function CameraRig() {
-  const { camera, controls } = useThree();
+  const { camera, controls, get } = useThree();
   const { preset, nonce } = useUiStore((s) => s.camera);
   const layout = useRobotStore((s) => s.layout);
   useEffect(() => {
-    const { position, target } = presetFor(preset, layout);
+    // Read once, not followed: opening a panel must not throw away the user's own view.
+    const { width, height } = get().size;
+    const { position, target } = presetFor(
+      preset,
+      layout,
+      width && height ? width / height : undefined,
+    );
     camera.position.set(...position);
     const c = controls as unknown as {
       target: { set(x: number, y: number, z: number): void };
@@ -66,6 +77,6 @@ export function CameraRig() {
     } else {
       camera.lookAt(...target);
     }
-  }, [camera, controls, preset, nonce, layout]);
+  }, [camera, controls, get, preset, nonce, layout]);
   return null;
 }
