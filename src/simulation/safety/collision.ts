@@ -35,7 +35,8 @@ export interface CollisionHit {
 
 export interface HeldPart {
   name: string;
-  sizeMm: number;
+  /** Size along x, y, z. */
+  dims: Vec3;
   /** Part pose relative to the TCP. */
   grasp: Mat4;
 }
@@ -77,6 +78,23 @@ export function coverShape(shape: CollisionShape): Sphere[] {
     }
   }
   return out;
+}
+
+/** Coarser cover for a held part: at most 5 x 5 spheres, enough against stands and tables. */
+export function coverPart(dims: Vec3): Sphere[] {
+  const all = coverShape({ shape: 'box', size: dims });
+  if (all.length <= 25) return all;
+  const o = [0, 1, 2].sort((a, b) => dims[a] - dims[b]);
+  const r = dims[o[0]] / 2;
+  const at = (d: number) => [-2, -1, 0, 1, 2].map((k) => (k / 2) * (dims[d] / 2 - r));
+  return at(o[1]).flatMap((u) =>
+    at(o[2]).map((v) => {
+      const c: Vec3 = [0, 0, 0];
+      c[o[1]] = u;
+      c[o[2]] = v;
+      return { c, r };
+    }),
+  );
 }
 
 const cache = new WeakMap<RobotDefinition, LinkSpheres[]>();
@@ -140,12 +158,11 @@ export function robotBodies(
   });
   if (held) {
     const m = multiply(fk.tcp, held.grasp);
-    const s = held.sizeMm;
     bodies.push({
       name: held.name,
       // Rigid with the tool: compare with links as if it were part of J6.
       frame: def.joints.length - 1,
-      spheres: coverShape({ shape: 'box', size: [s, s, s] }).map((sp) => ({
+      spheres: coverPart(held.dims).map((sp) => ({
         c: place(m, sp.c),
         r: sp.r,
       })),

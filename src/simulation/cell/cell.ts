@@ -5,6 +5,8 @@ import type { CommandResult, ControllerEvent, RobotCommand } from '../motion/typ
 import { checkBetween, describeHit } from '../safety/collision';
 import type { WorkObjectSnapshot } from '../workcell/objects';
 import { ProductionLine, type LineSnapshot } from './line';
+import type { CompiledScript } from '../script/language';
+import { ScriptRunner, type ScriptSnapshot } from '../script/runner';
 import { createSharedWorld, type SharedWorld } from './world';
 
 /** Commands that apply to every robot of the cell at once (one mode switch, one safety circuit). */
@@ -74,6 +76,8 @@ export class Cell {
   private version = 0;
   /** Conveyors, feeder and role-based tasks (line layouts only). */
   readonly line: ProductionLine | null;
+  /** Runs instructions: the cell's built-in activity, or the user's own. */
+  readonly script: ScriptRunner;
   /** Cell-level messages (line start/stop, pallets), shown with the robots' events. */
   private cellEvents: ControllerEvent[] = [];
   private cellEventId = 0;
@@ -108,6 +112,32 @@ export class Cell {
       layout.job === 'line'
         ? new ProductionLine(layout, this.world, this.robots, (m) => this.logCell(m))
         : null;
+    this.script = new ScriptRunner(layout, this.world, this.robots, (m) => this.logCell(m));
+  }
+
+  scriptSnapshot(): ScriptSnapshot {
+    return this.script.snapshot();
+  }
+
+  /** Check a text and, if it is valid, make it the loaded script. */
+  loadScript(source: string, title: string, custom: boolean): CompiledScript {
+    const compiled = this.script.load(source, title, custom);
+    this.version++;
+    return compiled;
+  }
+
+  /** Run the loaded script; `single` runs one instruction per robot. */
+  runScript(continuous: boolean, single = false): CommandResult {
+    if (this.job.running || this.line?.isRunning)
+      return { ok: false, reason: 'Stop the running job first.' };
+    const r = this.script.start(continuous, single);
+    this.version++;
+    return r;
+  }
+
+  /** Something at cell level is running: the handover job, the line or a script. */
+  get busy(): boolean {
+    return this.job.running || !!this.line?.isRunning || this.script.isRunning;
   }
 
   private logCell(message: string): void {
@@ -139,6 +169,11 @@ export class Cell {
       this.line.step(dt);
       if (this.line.isRunning) this.version++;
     }
+    if (this.script.isRunning) {
+      this.version++;
+      if (this.script.step(dt))
+        for (const r of this.robots) r.controller.dispatch({ type: 'STOP' });
+    }
   }
 
   /** Send a command to every robot; succeeds if any robot accepted it. */
@@ -149,22 +184,31 @@ export class Cell {
         const s = r.controller.snapshot();
         return s.state === 'moving' || s.state === 'paused' || s.scenario.running;
       });
-      if (busy || this.job.running || this.line?.isRunning)
-        return { ok: false, reason: 'Stop the robots before changing mode.' };
+      if (busy || this.busy) return { ok: false, reason: 'Stop the robots before changing mode.' };
     }
+    const scripted = this.script.isRunning;
+    if (cmd.type === 'PAUSE' || cmd.type === 'RESUME') this.script.setPaused(cmd.type === 'PAUSE');
     if (cmd.type === 'STOP' || cmd.type === 'ESTOP') {
       this.job.running = false;
+      this.script.stop();
       this.line?.stop(cmd.type === 'ESTOP' ? 'E-stop' : undefined);
     }
-    const results = this.robots.map((r) => r.controller.dispatch(cmd));
+    // Only some robots move at any moment, so pausing a script skips the ones standing still.
+    const robots = this.robots.filter(({ controller: c }) => {
+      if (!scripted) return true;
+      const state = c.status().state;
+      if (cmd.type === 'PAUSE') return state === 'moving';
+      return cmd.type === 'RESUME' ? state === 'paused' : true;
+    });
+    const results = robots.map((r) => r.controller.dispatch(cmd));
     this.version++;
+    if (!results.length) return { ok: true };
     return results.find((r) => r.ok) ?? results[0];
   }
 
   /** Put the parts back and rewind every robot's sequence and the job. */
   resetParts(): CommandResult {
-    if (this.job.running || this.line?.isRunning)
-      return { ok: false, reason: 'Stop the job first.' };
+    if (this.busy) return { ok: false, reason: 'Stop the job first.' };
     if (this.robots.some((r) => r.controller.snapshot().state !== 'ready'))
       return { ok: false, reason: 'Stop the robots first.' };
     this.line?.reset();
@@ -172,6 +216,7 @@ export class Cell {
       const res = r.controller.dispatch({ type: 'WORKCELL_RESET' });
       if (!res.ok) return res;
     }
+    this.script.reset();
     this.job.phase = 'idle';
     this.job.error = null;
     this.version++;
@@ -180,6 +225,8 @@ export class Cell {
 
   /** Start (or continue after Stop) the two-robot handover job. */
   runJob(continuous: boolean): CommandResult {
+    if (this.script.isRunning) return { ok: false, reason: 'Stop the instructions first.' };
+    if (this.layout.job === 'script') return this.runScript(continuous);
     if (this.line) {
       const r = this.line.start();
       this.version++;
@@ -369,11 +416,12 @@ export class Cell {
   /** Parts in world coordinates, wherever they are (on a stand or in any gripper). */
   objectSnapshots(): WorkObjectSnapshot[] {
     const base = this.robots[0].controller.snapshot().objects;
-    return base.map((o, i) => {
+    return base.flatMap((o, i) => {
       const state = this.world.objects[i];
-      if (!state.heldBy) return o;
+      if (state.hidden) return [];
+      if (!state.heldBy) return [o];
       const holder = this.robot(state.heldBy).controller;
-      return { ...o, pose: holder.heldWorldPose(state), held: true, heldBy: state.heldBy };
+      return [{ ...o, pose: holder.heldWorldPose(state), held: true, heldBy: state.heldBy }];
     });
   }
 
@@ -385,12 +433,12 @@ export class Cell {
     const all = this.robots.flatMap((r, i) =>
       r.controller.snapshot().events.map((e) => ({
         ...e,
-        id: e.id * 8 + i,
+        id: e.id * 16 + i,
         message: multi ? `${r.name}: ${e.message}` : e.message,
       })),
     );
     for (const e of this.cellEvents)
-      all.push({ ...e, id: e.id * 8 + 7, message: `Line: ${e.message}` });
+      all.push({ ...e, id: e.id * 16 + 15, message: this.line ? `Line: ${e.message}` : e.message });
     return all.sort((x, y) => y.time - x.time || y.id - x.id).slice(0, 200);
   }
 }

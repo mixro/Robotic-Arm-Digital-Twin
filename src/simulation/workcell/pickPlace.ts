@@ -1,16 +1,33 @@
 import type { StationDefinition, WorkcellDefinition } from '../../types/workcell';
 import { getPosition, poseFromXyzAbc, type Mat4 } from '../../utils/math';
 import type { MotionType } from '../motion/program';
-import { yawOf, type WorkObjectState } from './objects';
+import { dimsOf, yawOf, type ProcessMark, type WorkObjectState } from './objects';
 
 export type ScenarioAction =
-  | { kind: 'move'; motion: MotionType; target: Mat4 }
+  /** `speed` slows the move down (fraction), e.g. along a weld seam. */
+  | { kind: 'move'; motion: MotionType; target: Mat4; speed?: number }
+  | { kind: 'joints'; q: number[] }
   | { kind: 'home' }
-  | { kind: 'gripper'; action: 'open' | 'close'; expectPart: boolean }
+  | {
+      kind: 'gripper';
+      action: 'open' | 'close';
+      expectPart: boolean;
+      /** Close on this part only. */
+      partId?: string;
+      /** Opening leaves the held part fitted to a product instead of dropping it. */
+      fit?: { product: string; point: string };
+    }
+  /** Finish a process on a part: leave a weld, glue bead or screw, or a coat of paint. */
+  | { kind: 'apply'; partId: string; mark?: ProcessMark; paint?: number }
   /** Hold still for a while (e.g. a camera dwell). */
   | { kind: 'wait'; seconds: number }
   /** Mark a part as inspected (it may then pass the conveyor gate). */
   | { kind: 'mark'; partId: string };
+
+export interface ToolEffect {
+  kind: 'weld' | 'paint' | 'glue' | 'screw' | 'inspect';
+  color?: number;
+}
 
 export type StepStatus = 'pending' | 'waiting' | 'active' | 'done' | 'error';
 
@@ -21,6 +38,8 @@ export interface ScenarioStep {
   action: ScenarioAction;
   /** Shared station this step moves into; the robot must own its zone first. */
   zone?: string;
+  /** The tool is working (sparks, spray, light) during this step. */
+  effect?: ToolEffect;
 }
 
 export interface ScenarioPlan {
@@ -30,7 +49,7 @@ export interface ScenarioPlan {
 }
 
 /** Tool pointing straight down, fingers aligned with the part's yaw. */
-const toolDown = (p: [number, number, number], yaw: number): Mat4 =>
+export const toolDown = (p: [number, number, number], yaw: number): Mat4 =>
   poseFromXyzAbc(p, [yaw, Math.PI / 2, 0]);
 
 const above = (p: [number, number, number], h: number): [number, number, number] => [
@@ -167,7 +186,7 @@ export function planPickAndPlace(
     place: [
       destination.center[0],
       destination.center[1],
-      destination.size[2] + part.def.sizeMm / 2,
+      destination.size[2] + dimsOf(part.def)[2] / 2,
     ],
     toName: destination.name,
     approachHeightMm: cell.approachHeightMm,

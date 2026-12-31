@@ -1,7 +1,7 @@
 import { PROGRAM_LIBRARY, type LibraryProgram } from '../../data/programs/library';
 import { pickPlaceCell } from '../../data/workcells/pick-place-cell';
 import type { RobotDefinition, Vec3 } from '../../types/robot';
-import type { RobotPlacement, WorkcellDefinition } from '../../types/workcell';
+import type { RobotPlacement, ToolKind, WorkcellDefinition } from '../../types/workcell';
 import {
   cellInFrame,
   createSharedWorld,
@@ -34,11 +34,15 @@ import {
   type ProfileKind,
 } from '../trajectory/profiles';
 import {
+  dimsOf,
+  footprintOf,
+  graspHeight,
+  resetObject,
   restingPose,
-  startPose,
   stationOf,
   supportUnder,
   yawOf,
+  type ProcessMark,
   type WorkObjectSnapshot,
   type WorkObjectState,
 } from '../workcell/objects';
@@ -47,6 +51,7 @@ import {
   type ScenarioPlan,
   type ScenarioStep,
   type StepStatus,
+  type ToolEffect,
 } from '../workcell/pickPlace';
 import {
   bodiesInWorld,
@@ -84,6 +89,9 @@ export const JOG_VELOCITY_FRACTION = 0.25;
 export const CART_JOG_LINEAR_MM_S = 100;
 export const CART_JOG_ANGULAR_DEG_S = 30;
 const MAX_EVENTS = 200;
+/** A shared station is free for others once the tool is this far outside it. */
+const ZONE_CLEARANCE_MM = 110;
+const NO_MARKS: ProcessMark[] = [];
 /**
  * IK settings for tracking a moving setpoint every 1 ms. The per-step motion is far below the
  * default 0.1 mm tolerance, so the tolerance must be much tighter or the solver would skip
@@ -130,6 +138,8 @@ interface ScenarioState {
   name: string;
   /** The plan came from runPlan (a line task), not from the station-to-station planner. */
   custom: boolean;
+  /** One instruction of a script: zones are held until the tool has left them. */
+  script: boolean;
   /** Sim time the current step started (for dwell steps). */
   stepStart: number;
   route: string;
@@ -206,6 +216,10 @@ export class RobotController {
   private mode: OperatingMode = 'manual';
   private state: ControllerState = 'ready';
   private speedOverride = 0.3;
+  /** Speed set by a running script (SPEED), on top of the operator's override. */
+  programSpeed = 1;
+  /** Slower moves within a task, e.g. along a weld seam. */
+  private stepSpeed = 1;
   private profileKind: ProfileKind = 'scurve';
   private gripper: { opening: number; target: number };
   private motion: ActiveMotion | null = null;
@@ -229,6 +243,9 @@ export class RobotController {
   readonly id: string;
   readonly name: string;
   readonly placement: RobotPlacement;
+  readonly tool: ToolKind;
+  /** Home joint angles in this cell, degrees. */
+  readonly homeDeg: number[];
   readonly base: Mat4;
   private readonly baseInv: Mat4;
   /** Stations, parts and zones shared with the other robots of the cell. */
@@ -248,6 +265,7 @@ export class RobotController {
   private scenario: ScenarioState = {
     name: 'Pick and place',
     custom: false,
+    script: false,
     stepStart: 0,
     route: '',
     steps: [],
@@ -285,12 +303,14 @@ export class RobotController {
     this.placement = options.placement ?? DEFAULT_PLACEMENT;
     this.id = this.placement.id;
     this.name = this.placement.name;
+    this.tool = this.placement.tool ?? 'gripper';
     this.base = placementMatrix(this.placement);
     this.baseInv = invertRigid(this.base);
     this.world = options.world ?? createSharedWorld(options.workcell ?? pickPlaceCell);
     this.workcell = cellInFrame(this.world.cell, this.placement);
     this.world.robotNames.set(this.id, this.name);
-    this.q = degArrayToRad(options.initialDeg ?? def.poses.home);
+    this.homeDeg = this.placement.home ?? def.poses.home;
+    this.q = degArrayToRad(options.initialDeg ?? this.homeDeg);
     this.prevQ = [...this.q];
     this.qd = this.q.map(() => 0);
     this.gripper = { opening: def.gripper.strokeMm, target: def.gripper.strokeMm };
@@ -600,7 +620,7 @@ export class RobotController {
       case 'HOME':
         return this.handle({
           type: 'MOVE_J',
-          target: degArrayToRad(this.def.poses.home),
+          target: degArrayToRad(this.homeDeg),
           label: 'Home',
         });
 
@@ -628,9 +648,7 @@ export class RobotController {
         this.pendingGrasp = null;
         for (const o of this.objects) {
           if (!o.def.startStation) continue;
-          o.pose = startPose(this.world.cell, o.def);
-          o.grasp = null;
-          o.heldBy = null;
+          resetObject(this.world.cell, o);
         }
         this.world.zones.clear();
         this.scenario.index = 0;
@@ -638,6 +656,7 @@ export class RobotController {
         this.scenario.request = null;
         this.scenario.error = null;
         this.scenario.custom = false;
+        this.scenario.script = false;
         this.scenario.steps = [];
         this.scenario.status = [];
         this.planScenario();
@@ -1058,7 +1077,8 @@ export class RobotController {
   // ---------------------------------------------------------------- safety
 
   private override(): number {
-    return this.isDerated() ? Math.min(this.speedOverride, DERATED_OVERRIDE) : this.speedOverride;
+    const v = this.speedOverride * this.programSpeed * this.stepSpeed;
+    return this.isDerated() ? Math.min(v, DERATED_OVERRIDE) : v;
   }
 
   private isDerated(): boolean {
@@ -1078,7 +1098,7 @@ export class RobotController {
       this.def,
       this.workcell,
       q,
-      held ? { name: held.def.name, sizeMm: held.def.sizeMm, grasp: held.grasp! } : null,
+      held ? { name: held.def.name, dims: dimsOf(held.def), grasp: held.grasp! } : null,
     );
   }
 
@@ -1208,8 +1228,11 @@ export class RobotController {
       id: o.def.id,
       name: o.def.name,
       sizeMm: o.def.sizeMm,
+      dims: dimsOf(o.def),
+      shape: o.def.shape ?? 'box',
+      marks: o.marks ?? NO_MARKS,
       massKg: o.def.massKg,
-      color: o.def.color,
+      color: o.paint ?? o.def.color,
       pose: o.heldBy === this.id ? this.heldWorldPose(o) : o.pose,
       held: o.heldBy !== null,
       heldBy: o.heldBy,
@@ -1219,12 +1242,15 @@ export class RobotController {
   }
 
   /** The free part closest to the TCP, if it is within the grasp tolerance. */
-  private graspCandidate(tcp: Vec3): WorkObjectState | null {
+  private graspCandidate(tcp: Vec3, partId?: string): WorkObjectState | null {
     let best: WorkObjectState | null = null;
     let bestDist = this.workcell.graspToleranceMm;
     for (const o of this.objects) {
-      if (o.heldBy) continue;
-      const d = norm(sub(getPosition(this.localPose(o)), tcp));
+      if (o.heldBy || o.hidden || o.def.product) continue;
+      if (partId !== undefined && o.def.id !== partId) continue;
+      const p = getPosition(this.localPose(o));
+      p[2] += graspHeight(o.def, this.tool);
+      const d = norm(sub(p, tcp));
       if (d <= bestDist) {
         best = o;
         bestDist = d;
@@ -1234,13 +1260,16 @@ export class RobotController {
   }
 
   /** Command the fingers. Closing stops on a part between the fingers; opening releases it. */
-  private actuateGripper(action: 'open' | 'close'): void {
+  private actuateGripper(
+    action: 'open' | 'close',
+    opts: { partId?: string; fit?: { product: string; point: string } } = {},
+  ): void {
     if (action === 'open') {
       this.pendingGrasp = null;
       this.gripper.target = this.def.gripper.strokeMm;
-      this.releaseHeld();
+      this.releaseHeld(opts.fit);
     } else {
-      const part = this.graspCandidate(forwardKinematics(this.def, this.q).position);
+      const part = this.graspCandidate(forwardKinematics(this.def, this.q).position, opts.partId);
       this.pendingGrasp = part;
       this.gripper.target = part ? Math.min(part.def.sizeMm, this.gripper.opening) : 0;
       if (this.gripper.target === this.gripper.opening) this.gripperArrived();
@@ -1255,26 +1284,36 @@ export class RobotController {
     this.pendingGrasp = null;
     if (!part) return;
     const tcp = forwardKinematics(this.def, this.q).tcp;
-    if (this.graspCandidate(getPosition(tcp)) !== part) return;
+    if (this.graspCandidate(getPosition(tcp), part.def.id) !== part) return;
     part.grasp = multiply(invertRigid(tcp), this.localPose(part));
     part.heldBy = this.id;
+    part.fitted = null;
     this.log('info', `${part.def.name} gripped (${part.def.massKg.toFixed(2)} kg payload).`);
   }
 
   /** Let go of the held part: it settles upright on the surface beneath it. */
-  private releaseHeld(): void {
+  private releaseHeld(fit?: { product: string; point: string }): void {
     const part = this.heldObject();
     if (!part) return;
+    const product = fit && this.objects.find((o) => o.def.id === fit.product);
+    const point = fit && product?.def.product?.points[fit.point];
+    if (fit && product && point) {
+      const rel = translation(...point.pos);
+      part.fitted = { ...fit, rel };
+      part.pose = multiply(product.pose, rel);
+      part.grasp = null;
+      part.heldBy = null;
+      this.log('info', `${part.def.name} fitted to ${product.def.name}.`);
+      return;
+    }
     const pose = this.localPose(part);
     const [x, y, z] = getPosition(pose);
+    const height = dimsOf(part.def)[2];
     // Other resting parts below can carry it (stacking on a pallet).
     const others = this.objects
-      .filter((o) => o !== part && !o.heldBy)
-      .map((o) => ({
-        c: getPosition(this.localPose(o)) as [number, number, number],
-        size: o.def.sizeMm,
-      }))
-      .filter((p) => p.c[2] + p.size / 2 <= z - part.def.sizeMm / 2 + 5);
+      .filter((o) => o !== part && !o.heldBy && !o.hidden)
+      .map((o) => footprintOf(o, this.localPose(o)))
+      .filter((p) => p.c[2] + p.dims[2] / 2 <= z - height / 2 + 5);
     part.pose = multiply(
       this.base,
       restingPose(this.workcell, part.def, x, y, yawOf(pose), others),
@@ -1282,7 +1321,7 @@ export class RobotController {
     part.grasp = null;
     part.heldBy = null;
     const support = supportUnder(this.workcell, x, y, others);
-    const drop = z - part.def.sizeMm / 2 - support.z;
+    const drop = z - height / 2 - support.z;
     const where = support.onPart
       ? 'the part below'
       : support.station
@@ -1301,7 +1340,7 @@ export class RobotController {
       robotBodies(
         this.def,
         this.q,
-        held ? { name: held.def.name, sizeMm: held.def.sizeMm, grasp: held.grasp! } : null,
+        held ? { name: held.def.name, dims: dimsOf(held.def), grasp: held.grasp! } : null,
       ),
       this.base,
     );
@@ -1354,6 +1393,7 @@ export class RobotController {
     );
     sc.name = 'Pick and place';
     sc.custom = false;
+    sc.script = false;
     sc.route = plan.route;
     sc.steps = plan.steps;
     sc.status = plan.steps.map(() => 'pending');
@@ -1365,11 +1405,11 @@ export class RobotController {
    * Run a planned task (from the cell's line supervisor): same checks as running the
    * pick-and-place sequence, but with the given steps.
    */
-  runPlan(plan: ScenarioPlan, name: string): CommandResult {
+  runPlan(plan: ScenarioPlan, name: string, script = false): CommandResult {
     const halted = this.checkHalted();
     if (halted) return halted;
     if (this.mode !== 'auto' && this.mode !== 'simulation')
-      return { ok: false, reason: 'Line tasks need Auto or Simulation mode.' };
+      return { ok: false, reason: 'Running tasks needs Auto or Simulation mode.' };
     const denied = this.checkIdle() ?? this.checkProgramIdle();
     if (denied) return denied;
     if (this.state === 'paused') return { ok: false, reason: 'Controller paused.' };
@@ -1377,6 +1417,7 @@ export class RobotController {
     const sc = this.scenario;
     sc.name = name;
     sc.custom = true;
+    sc.script = script;
     sc.route = plan.route;
     sc.steps = plan.steps;
     sc.status = plan.steps.map(() => 'pending');
@@ -1387,7 +1428,7 @@ export class RobotController {
     sc.running = true;
     sc.single = false;
     this.lastTcp = null;
-    this.log('info', `${name}: ${plan.route}.`);
+    this.log('info', script ? name : `${name}: ${plan.route}.`);
     const r = this.startScenarioStep();
     if (!r.ok) this.failScenario(r.reason);
     this.version++;
@@ -1425,7 +1466,7 @@ export class RobotController {
         sc.started = false;
         return { ok: true };
       }
-    } else {
+    } else if (!sc.script) {
       this.world.zones.releaseAll(this.id);
     }
     sc.waitingFor = null;
@@ -1434,7 +1475,20 @@ export class RobotController {
     sc.stepStart = this.simTime;
     if (!sc.custom) this.log('info', `Step ${sc.index + 1}: ${step.label}.`);
     const a = step.action;
+    this.stepSpeed = 1;
     if (a.kind === 'wait') return { ok: true };
+    if (a.kind === 'apply') {
+      const part = this.objects.find((o) => o.def.id === a.partId);
+      if (!part) return { ok: false, reason: 'The part is gone.' };
+      if (a.mark) part.marks = [...(part.marks ?? []), a.mark];
+      if (a.paint !== undefined) {
+        part.paint = a.paint;
+        for (const o of this.objects)
+          if (o.fitted?.product === a.partId && o.def.paintable) o.paint = a.paint;
+      }
+      return { ok: true };
+    }
+    if (a.kind === 'joints') return this.startJointMove(a.q);
     if (a.kind === 'mark') {
       const part = this.objects.find((o) => o.def.id === a.partId);
       if (!part) return { ok: false, reason: 'The part is gone.' };
@@ -1443,14 +1497,68 @@ export class RobotController {
       return { ok: true };
     }
     if (a.kind === 'gripper') {
-      this.actuateGripper(a.action);
+      this.actuateGripper(a.action, a);
       return { ok: true };
     }
-    if (a.kind === 'home') return this.startJointMove(degArrayToRad(this.def.poses.home));
+    if (a.kind === 'home') return this.startJointMove(degArrayToRad(this.homeDeg));
+    this.stepSpeed = a.speed ?? 1;
     if (a.motion === 'LIN') return this.startLinearMove(a.target);
-    const ik = this.solve(a.target, this.q, 150);
+    // Scripts reach every point in the same arm posture, whatever came before.
+    const ik = this.solve(a.target, sc.script ? this.postureSeed(a.target) : this.q, 150);
     if (!ik.ok) return { ok: false, reason: ik.message };
     return this.startJointMove(ik.q);
+  }
+
+  /** IK seed for a tool-down target: J1 facing it, elbow up, wrist unrolled. */
+  private postureSeed(target: Mat4): number[] {
+    const [x, y] = getPosition(target);
+    const seed = degArrayToRad(this.def.poses.home);
+    // Straight overhead J1 has no preferred direction: keep the current one.
+    seed[0] = Math.hypot(x, y) < 1 ? this.q[0] : Math.atan2(y, x);
+    if (target[8] > -0.99) return this.q;
+    const yaw = Math.atan2(-target[1], target[5]);
+    const twist = seed[0] - yaw;
+    seed[5] = Math.atan2(Math.sin(twist), Math.cos(twist));
+    return seed;
+  }
+
+  /** Give back shared stations once the tool is clear of them (scripts). */
+  releaseClearedZones(): void {
+    const mine = this.world.zones.ownedBy(this.id);
+    if (!mine.length) return;
+    const step = this.scenario.running ? this.scenario.steps[this.scenario.index] : null;
+    const [x, y, z] = forwardKinematics(this.def, this.q).position;
+    for (const zone of mine) {
+      if (step?.zone === zone) continue;
+      const st = this.workcell.stations.find((k) => k.id === zone);
+      const dx = st ? Math.abs(x - st.center[0]) - st.size[0] / 2 : Infinity;
+      const dy = st ? Math.abs(y - st.center[1]) - st.size[1] / 2 : Infinity;
+      // Parked well above the station (Home) is clear of it too.
+      const parked = !step && !!st && z - st.size[2] > 200;
+      if (parked || Math.max(dx, dy) > ZONE_CLEARANCE_MM) this.world.zones.release(zone, this.id);
+    }
+  }
+
+  /** The part in the gripper, for the script runner. */
+  get held(): WorkObjectState | undefined {
+    return this.heldObject();
+  }
+
+  /** Cheap progress of the current task, for the script runner. */
+  get task(): { running: boolean; index: number; steps: number; error: string | null } {
+    const sc = this.scenario;
+    return { running: sc.running, index: sc.index, steps: sc.steps.length, error: sc.error };
+  }
+
+  /** What the tool is doing right now (sparks, spray, light), for the 3D view. */
+  get effect(): ToolEffect | null {
+    const sc = this.scenario;
+    if (!sc.running || !sc.started || this.state === 'paused') return null;
+    return sc.steps[sc.index]?.effect ?? null;
+  }
+
+  get joints(): readonly number[] {
+    return this.q;
   }
 
   /** Called every tick while the sequence runs: advance when the current step is complete. */
@@ -1470,7 +1578,7 @@ export class RobotController {
         ? this.gripper.opening === this.gripper.target
         : a.kind === 'wait'
           ? this.simTime - sc.stepStart >= a.seconds - 1e-9
-          : a.kind === 'mark'
+          : a.kind === 'mark' || a.kind === 'apply'
             ? true
             : this.motion === null;
     if (!done) return;
@@ -1487,7 +1595,8 @@ export class RobotController {
       sc.cycles++;
       sc.running = false;
       sc.request = null;
-      this.world.zones.releaseAll(this.id);
+      if (!sc.script) this.world.zones.releaseAll(this.id);
+      if (sc.script) return;
       if (sc.custom) this.log('info', `${sc.name} done in ${seconds.toFixed(2)} s.`);
       else
         this.log(

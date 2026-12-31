@@ -10,7 +10,7 @@ export interface StationDefinition {
   /** Width (x), depth (y) and height (z) in mm. The top surface is at z = height. */
   size: [number, number, number];
   /** How it is drawn and used (default stand). */
-  kind?: 'stand' | 'table' | 'pallet' | 'bin' | 'conveyor';
+  kind?: 'stand' | 'table' | 'pallet' | 'bin' | 'conveyor' | 'rack' | 'machine' | 'stop';
   /** Pallet or bin: where parts are put down, row by row, then layer by layer. */
   slots?: { cols: number; rows: number; pitchMm: number; layers: number };
 }
@@ -58,14 +58,69 @@ export type RobotRole =
 export interface WorkObjectDefinition {
   id: string;
   name: string;
-  /** Edge length of the cube in mm. */
+  /** Edge length of the cube in mm; with `dims`, the width the gripper closes on. */
   sizeMm: number;
   massKg: number;
   color: number;
   /** Station the part starts on (and returns to on a workcell reset). Fed parts have none. */
   startStation: string;
   kind?: PartKind;
+  /** Size along x, y, z in mm for parts that are not cubes. Fingers close along y. */
+  dims?: [number, number, number];
+  /** What it is, e.g. "wheel": instructions can ask for the nearest part of a type. */
+  type?: string;
+  /** How it is drawn (default box). */
+  shape?: PartShape;
+  /** Start position relative to the start station's centre, mm. */
+  startOffset?: [number, number];
+  /** The coat of a PAINT instruction also covers this part when it is fitted to a product. */
+  paintable?: boolean;
+  /** Products: named places where parts are fitted, welded or screwed. */
+  product?: ProductDefinition;
 }
+
+export type PartShape =
+  | 'box'
+  | 'cylinder'
+  | 'wheel'
+  | 'panel'
+  | 'door'
+  | 'cabin'
+  | 'seat'
+  | 'engine'
+  | 'chip'
+  | 'light'
+  | 'chassis'
+  | 'crate'
+  | 'board'
+  | 'frame';
+
+/** A named place on a product, relative to the product's centre. */
+export interface ProductPoint {
+  /** Fitted parts: where the part's centre goes. Seams: where the seam starts. */
+  pos: [number, number, number];
+  /** Seams: where the seam ends. */
+  to?: [number, number, number];
+  /** Type of part that is fitted here; the product is complete when every one is filled. */
+  accepts?: string;
+}
+
+/** A product that is built up from parts and carried along the line from stop to stop. */
+export interface ProductDefinition {
+  points: Record<string, ProductPoint>;
+}
+
+/** Straight line that carries products: they enter at one end and are indexed stop by stop. */
+export interface TrackDefinition {
+  /** Stop station ids in travel order. */
+  stops: string[];
+  entryX: number;
+  exitX: number;
+  y: number;
+  speedMmS: number;
+}
+
+export type ToolKind = 'gripper' | 'vacuum' | 'welder' | 'sprayer' | 'screwdriver' | 'camera';
 
 export interface WorkcellDefinition {
   id: string;
@@ -85,6 +140,12 @@ export interface RobotPlacement {
   /** Base origin on the floor, world mm. */
   position: [number, number];
   yawDeg: 0 | 90 | 180 | 270;
+  /** Tool on the flange (default two-finger gripper). */
+  tool?: ToolKind;
+  /** Home joint angles in this cell, degrees (default: the robot's own Home). */
+  home?: number[];
+  /** What the robot does in this cell, for the panels. */
+  role?: string;
 }
 
 /** A complete cell: stations and parts, the robots in it, and the job it runs. */
@@ -96,9 +157,12 @@ export interface CellLayout {
   robots: RobotPlacement[];
   /** Stations more than one robot works at; entering them needs the zone interlock. */
   sharedStations: string[];
-  job: 'pick-place' | 'handover' | 'line';
+  job: 'pick-place' | 'handover' | 'line' | 'script';
   conveyors?: ConveyorDefinition[];
   feeder?: FeederDefinition;
   /** Line jobs: the role of each robot, by robot id. */
   roles?: Record<string, RobotRole>;
+  /** The activity, written in the instruction language (see simulation/script). */
+  script?: string;
+  track?: TrackDefinition;
 }
