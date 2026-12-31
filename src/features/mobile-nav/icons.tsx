@@ -56,6 +56,12 @@ export const ProgramIcon = () => (
     <path d="m7.5 9 2.5 2.5-2.5 2.5M12.5 15h4" />
   </Icon>
 );
+export const ScriptIcon = () => (
+  <Icon>
+    <path d="M5 4h14M5 9h8M5 14h5M5 19h4" />
+    <path d="m13 18.5.6-2.8 5.6-5.6 2.2 2.2-5.6 5.6z" />
+  </Icon>
+);
 export const GraphsIcon = () => (
   <Icon>
     <path d="M4 4v16h16" />
