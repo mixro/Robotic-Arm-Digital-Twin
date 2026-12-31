@@ -1,5 +1,8 @@
 # Teaching and programs
 
+> This page is about teaching points by jogging one robot. To tell one or more robots what to do in
+> lines of text, such as `PICK cube`, see [Writing your own instructions](instructions.md).
+
 Each robot has its own teach program: a list of **instructions**, each pointing to a taught
 **point** (waypoint) with a motion type. Programs are edited and run in the **Program** tab and
 always belong to the robot selected in the top bar.

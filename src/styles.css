@@ -1908,6 +1908,32 @@ main.tall-bottom.script-tab {
     display: none;
   }
 }
+/* Tablets and small laptops: the menus move to a second row, STOP stays top right */
+@media (min-width: 701px) and (max-width: 1250px) {
+  .app {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .statusbar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  .statusbar > * {
+    flex-shrink: 0;
+  }
+  .statusbar .brand {
+    margin-right: auto;
+  }
+  .statusbar::after {
+    content: '';
+    flex: 0 0 100%;
+  }
+  .statusbar .bar-wide > * {
+    order: 1;
+    flex-shrink: 0;
+  }
+}
 @media (max-width: 700px) {
   .sm-body .cellmenu {
     flex-direction: column;

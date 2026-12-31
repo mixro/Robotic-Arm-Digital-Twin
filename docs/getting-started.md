@@ -47,9 +47,13 @@ The production build in `dist/` is a static site. It can be hosted on any static
 5. **Run a scenario.** Switch the mode to **Simulation** in the top bar, open the **Scenario** tab
    at the bottom and press **Run cycle**. Robot A carries the cube to the handover table and
    Robot B takes it on.
-6. **Try a conveyor line.** In the top bar choose **Cell → 3 arms · Conveyor line**, set the mode
+6. **Try a conveyor line.** In the top bar choose **3 arms** and **Conveyor line**, set the mode
    to **Simulation**, raise the speed to 100% in _Poses and motion_, and press **Start line**.
-7. **Stop everything.** Press the red **STOP** button (E-stop) at any time. Press **Reset** to
+7. **Watch ten arms build cars.** Choose **10 arms** and **Car assembly**, then press **Run**.
+8. **Write your own.** Choose **1 arm** and **Pick and place**, open the **Instructions** tab, and
+   press **Run**. Change a line and run it again. See
+   [writing your own instructions](instructions.md).
+9. **Stop everything.** Press the red **STOP** button (E-stop) at any time. Press **Reset** to
    recover.
 
 Continue with the [user guide](user-guide.md) for every control, or with

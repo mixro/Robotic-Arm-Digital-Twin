@@ -34,6 +34,17 @@ Gripper: two fingers, 60 mm stroke, 150 mm/s, grasp tolerance 15 mm. Reach: abou
 the wrist centre. These are demonstration values; check a manufacturer's datasheet before
 treating them as accurate for any real robot.
 
+## Tools
+
+| Tool               | Can do                       |
+| ------------------ | ---------------------------- |
+| Two-finger gripper | `PICK`, `PLACE`              |
+| Suction cup        | `PICK`, `PLACE` (flat parts) |
+| Welding torch      | `WELD`                       |
+| Spray gun          | `PAINT`                      |
+| Screwdriver        | `SCREW`                      |
+| Camera             | `INSPECT`                    |
+
 ## Motion parameters
 
 | Parameter                      | Value                                                                             |
@@ -49,14 +60,14 @@ treating them as accurate for any real robot.
 
 ## Operating modes and what they allow
 
-| Action                                  | Manual                           | Teach | Auto | Simulation |
-| --------------------------------------- | -------------------------------- | ----- | ---- | ---------- |
-| Joint / Cartesian jog                   | ✓                                | ✓     |      |            |
-| Move to pose, Home/Ready/Zero, gripper  | ✓                                | ✓     | ✓    | ✓          |
-| Teach point, Touch up                   |                                  | ✓     |      |            |
-| Step program or sequence                |                                  | ✓     | ✓    | ✓          |
-| Run program, sequence, handover or line |                                  |       | ✓    | ✓          |
-| Change mode                             | only when every robot is stopped |       |      |            |
+| Action                                                | Manual                           | Teach | Auto | Simulation |
+| ----------------------------------------------------- | -------------------------------- | ----- | ---- | ---------- |
+| Joint / Cartesian jog                                 | ✓                                | ✓     |      |            |
+| Move to pose, Home/Ready/Zero, gripper                | ✓                                | ✓     | ✓    | ✓          |
+| Teach point, Touch up                                 |                                  | ✓     |      |            |
+| Step program or sequence                              |                                  | ✓     | ✓    | ✓          |
+| Run program, sequence, handover, line or instructions |                                  |       | ✓    | ✓          |
+| Change mode                                           | only when every robot is stopped |       |      |            |
 
 ## Commands
 
@@ -92,7 +103,9 @@ every robot at once; the rest go to the selected robot.
 | `INJECT_FAULT`                                                           | `kind`, `joint?`                     | Fault injection                                                                  |
 | `DISARM_FAULT`                                                           | `id`                                 | Remove an armed fault                                                            |
 
-Cell-level jobs (handover, line) are started with the store's `runJob(continuous)`.
+Cell-level jobs (handover, line, activities) are started with the store's `runJob(continuous)`, and
+the user's instructions with `runText(source, title, { continuous, single })`. The instruction
+language is described in [writing your own instructions](instructions.md).
 
 ## Data formats
 
@@ -115,22 +128,25 @@ interface CellLayout {
     approachHeightMm: number;
     graspToleranceMm: number;
   };
-  robots: { id; name; position: [x, y]; yawDeg: 0 | 90 | 180 | 270 }[];
+  robots: { id; name; position: [x, y]; yawDeg: 0 | 90 | 180 | 270; tool?; home?; role? }[];
   sharedStations: string[]; // stations that need the zone interlock
-  job: 'pick-place' | 'handover' | 'line';
+  job: 'pick-place' | 'handover' | 'line' | 'script';
   conveyors?: ConveyorDefinition[];
   feeder?: FeederDefinition;
   roles?: Record<robotId, RobotRole>;
+  script?: string; // the activity, in the instruction language
+  track?: TrackDefinition; // carries products from stop to stop
 }
 ```
 
-| Type                   | Fields                                                                                                                                                    |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `StationDefinition`    | `id`, `name`, `center` [x, y], `size` [w, d, h], `kind` (stand, table, pallet, bin, conveyor), `slots` {cols, rows, pitchMm, layers} for pallets and bins |
-| `ConveyorDefinition`   | `id`, `name`, `from`, `to` (axis-aligned), `widthMm`, `heightMm`, `speedMmS`, `gateMm?`                                                                   |
-| `FeederDefinition`     | `conveyor`, `intervalS`, `pattern` (good/reject list), `sizeMm`, `massKg`                                                                                 |
-| `RobotRole`            | `sort` {pick, good: {conveyor} or {pallet}, reject}, `palletize` {pick, pallet}, `inspect` {conveyor}                                                     |
-| `WorkObjectDefinition` | `id`, `name`, `sizeMm`, `massKg`, `color`, `startStation`, `kind?`                                                                                        |
+| Type                   | Fields                                                                                                                                                                                                                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `StationDefinition`    | `id`, `name`, `center` [x, y], `size` [w, d, h], `kind` (stand, table, pallet, bin, conveyor, rack, machine, stop), `slots` {cols, rows, pitchMm, layers} for pallets and bins                                           |
+| `ConveyorDefinition`   | `id`, `name`, `from`, `to` (axis-aligned), `widthMm`, `heightMm`, `speedMmS`, `gateMm?`                                                                                                                                  |
+| `FeederDefinition`     | `conveyor`, `intervalS`, `pattern` (good/reject list), `sizeMm`, `massKg`                                                                                                                                                |
+| `RobotRole`            | `sort` {pick, good: {conveyor} or {pallet}, reject}, `palletize` {pick, pallet}, `inspect` {conveyor}                                                                                                                    |
+| `WorkObjectDefinition` | `id`, `name`, `sizeMm`, `massKg`, `color`, `startStation`, `kind?`, `type?` (e.g. wheel), `dims?`, `shape?`, `startOffset?`, `startFitted?`, `paintable?`, `product?` (named points where parts are fitted or worked on) |
+| `TrackDefinition`      | `stops` (station ids in order), `entryX`, `exitX`, `y`, `speedMmS`                                                                                                                                                       |
 
 ### Library program (`src/data/programs/library.ts`)
 

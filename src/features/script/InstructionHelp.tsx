@@ -17,10 +17,7 @@ const HELP: [string, string][] = [
   ['SHIFT 0 50 -20', 'Straight move from here, in mm.'],
   ['JOINT 1 45', 'Turn one joint. JOINTS sets all six.'],
   ['OPEN, CLOSE', 'The gripper.'],
-  [
-    'WELD, GLUE, SCREW, INSPECT stop-1.door-left',
-    'Work at a place. Add FOR 2 to hold two seconds.',
-  ],
+  ['WELD, GLUE, SCREW, INSPECT stop-1.door-l', 'Work at a place. Add FOR 2 to hold two seconds.'],
   ['PAINT stop-2 red', 'Red, blue, green, yellow, orange, white, black or silver.'],
   ['SPEED 50', 'Percent of the speed set in the control panel.'],
   ['WAIT 2', 'Wait two seconds.'],

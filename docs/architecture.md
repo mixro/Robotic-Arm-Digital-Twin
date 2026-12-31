@@ -190,6 +190,28 @@ treating the model as accurate.
 - Throughput: at 100% speed one sort or palletize task takes about 6 s and an inspection about
   4 s. The simulation of a three-robot line costs roughly 0.2 CPU seconds per simulated second.
 
+## Instructions and activities (v0.8)
+
+- `simulation/script/language.ts` compiles a text against a `CellLayout` into one program per
+  robot plus an optional `LINE` program. It resolves every name, matches `REPEAT` with `END` and
+  reports problems with line numbers, so the editor can check while the user types.
+- `simulation/script/plans.ts` turns one instruction into a short `ScenarioPlan` from the robot's
+  current state (which part is nearest, which slot is free, whether the tool can do it).
+- `simulation/script/runner.ts` (`ScriptRunner`) runs all programs side by side on the 1 ms clock and
+  hands each plan to `RobotController.runPlan()`. Limits, path checks, collision checks, zones,
+  faults, Pause and E-stop therefore work as for every other job. Signals are counted per program,
+  so a signal given early is not lost. When every program waits and nothing moves, the run stops
+  with a deadlock message instead of hanging.
+- A robot that would wait or finish over a shared station first moves away, and its zone is released
+  once its tool is clear, so neighbours can enter.
+- Products are parts with named points. A fitted part is stored relative to its product, so it
+  travels with it. The `LINE` program moves products along the `TrackDefinition`.
+- `data/activities/` holds the activities. `lineCell`, `relayCell` and `bayCell` in `build.ts` place the
+  robots, racks and stations and write the activity as text in the same language, which is why
+  every activity can be opened and edited.
+- Cost: collision checks reject pairs of robots by bounding spheres first. The ten-arm car line
+  simulates 160 s in about 12 s of CPU time.
+
 ## Store and UI
 
 - `store/robotStore.ts` owns the one `Cell` instance and a fixed-step clock. `advance(realDt)` is
@@ -198,6 +220,8 @@ treating the model as accurate.
   line snapshot.
 - `store/uiStore.ts` holds UI-only state: panel visibility (saved in `localStorage`), camera
   preset, overlays, the active job tab and toasts.
+- `store/scriptStore.ts` keeps the drafts and saved instructions per cell in `localStorage`
+  (`rdt.scripts`).
 - Panels read fast-changing values through `useThrottledRobot` (10–15 Hz). The 3D view reads
   the store directly in `useFrame`, so React never re-renders at the simulation rate.
 - `three/CameraRig.tsx` frames every cell from its bounds (robots with their reach and all

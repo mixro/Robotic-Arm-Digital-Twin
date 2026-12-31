@@ -13,21 +13,22 @@ event log at the bottom.
 
 ## What it can do
 
-| Area               | Capabilities                                                                                    |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| Robot              | Six revolute joints with limits, forward kinematics, live TCP pose, joint speeds and limit use  |
-| Jogging            | Joint jog (step or hold), Cartesian jog in base or tool frame, move to a typed pose             |
-| Motion             | PTP (joint) and LIN (straight-line) moves, S-curve or trapezoid profiles, speed override 5–100% |
-| Inverse kinematics | Damped least squares with joint-limit clamping and clear failure reasons                        |
-| Teaching           | Save points, touch up, reorder, PTP/LIN per instruction, run and step programs                  |
-| Program library    | Rectangle, Weld seam (weave), Glue bead (circle), Inspection sweep                              |
-| Gripper            | Two-finger gripper that grasps a part, carries it and puts it down on the surface below         |
-| Scenarios          | Pick and place (1 arm), Conveyor sorting (1 arm), Handover (2 arms), Conveyor line (3 arms)     |
-| Conveyors          | Moving belts, feeder, queueing, end stops, inspection gate, pallets and reject bins             |
-| Multi-robot        | Up to three robots in one cell, zone interlock, robot-to-robot collision checks                 |
-| Safety             | Latched E-stop, sphere-based collision checking, fault catalogue, fault injection               |
-| Analysis           | Workspace envelope, reach used, manipulability, motion graphs, cycle times, line counters       |
-| Layout             | Hideable panels, Focus view (F key), camera presets, trace, path and frame overlays             |
+| Area                  | Capabilities                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Robot                 | Six revolute joints with limits, forward kinematics, live TCP pose, joint speeds and limit use                                             |
+| Jogging               | Joint jog (step or hold), Cartesian jog in base or tool frame, move to a typed pose                                                        |
+| Motion                | PTP (joint) and LIN (straight-line) moves, S-curve or trapezoid profiles, speed override 5–100%                                            |
+| Inverse kinematics    | Damped least squares with joint-limit clamping and clear failure reasons                                                                   |
+| Teaching              | Save points, touch up, reorder, PTP/LIN per instruction, run and step programs                                                             |
+| Program library       | Rectangle, Weld seam (weave), Glue bead (circle), Inspection sweep                                                                         |
+| Tools                 | Two-finger gripper, suction cup, welding torch, spray gun, screwdriver, camera                                                             |
+| Activities            | 41 activities for 1 to 10 arms: pick and place, handover, conveyors, pallets, machine tending, welding, painting, engines, batteries, cars |
+| Your own instructions | Write, check, run, step, save, export and import instructions for every robot in the cell                                                  |
+| Conveyors             | Moving belts, feeder, queueing, end stops, inspection gate, pallets and reject bins                                                        |
+| Multi-robot           | Up to ten robots in one cell, signals between robots, zone interlock, robot-to-robot collision checks                                      |
+| Safety                | Latched E-stop, sphere-based collision checking, fault catalogue, fault injection                                                          |
+| Analysis              | Workspace envelope, reach used, manipulability, motion graphs, cycle times, line counters                                                  |
+| Layout                | Hideable panels, Focus view (F key), camera presets, trace, path and frame overlays                                                        |
 
 ## Who it is for
 
@@ -54,7 +55,7 @@ event log at the bottom.
 | 3D rendering         | Three.js through React Three Fiber and drei     |
 | State                | Zustand                                         |
 | Build and dev server | Vite                                            |
-| Tests                | Vitest (138 tests)                              |
+| Tests                | Vitest (240 tests)                              |
 | Lint and format      | ESLint and Prettier                             |
 | CI                   | GitHub Actions: lint, test, build on every push |
 
@@ -63,14 +64,15 @@ be tested on its own and reused elsewhere.
 
 ## Version history
 
-| Version  | Content                                                                            |
-| -------- | ---------------------------------------------------------------------------------- |
-| M1       | 3D robot, joint control, forward kinematics, limits, inspector, gripper            |
-| M2       | Inverse kinematics, Cartesian jog, move to pose                                    |
-| M3       | PTP and LIN motion, S-curve profiles, teach points and programs                    |
-| M4       | Pick-and-place workcell, grasp and release, 10-step sequence                       |
-| Panels   | Hideable panels and Focus view                                                     |
-| M5       | Collision checking, faults and fault injection, workspace view, motion graphs      |
-| M6 (0.6) | Multi-robot cell, two-robot handover, zone interlock                               |
-| 0.7.0    | Conveyors, conveyor sorting and three-arm line, program library, top-bar Cell menu |
-| 0.7.1    | Shorter top-bar subtitle                                                           |
+| Version  | Content                                                                                                                  |
+| -------- | ------------------------------------------------------------------------------------------------------------------------ |
+| M1       | 3D robot, joint control, forward kinematics, limits, inspector, gripper                                                  |
+| M2       | Inverse kinematics, Cartesian jog, move to pose                                                                          |
+| M3       | PTP and LIN motion, S-curve profiles, teach points and programs                                                          |
+| M4       | Pick-and-place workcell, grasp and release, 10-step sequence                                                             |
+| Panels   | Hideable panels and Focus view                                                                                           |
+| M5       | Collision checking, faults and fault injection, workspace view, motion graphs                                            |
+| M6 (0.6) | Multi-robot cell, two-robot handover, zone interlock                                                                     |
+| 0.7.0    | Conveyors, conveyor sorting and three-arm line, program library, top-bar Cell menu                                       |
+| 0.7.1    | Shorter top-bar subtitle                                                                                                 |
+| 0.8.0    | Cells for 1 to 10 arms with at least four activities each, six tools, products built on a line, and the Instructions tab |
