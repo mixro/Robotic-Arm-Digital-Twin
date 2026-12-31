@@ -216,6 +216,8 @@ export function lineCell(spec: LineSpec): CellLayout {
     for (const o of [...products, ...stock.parts])
       if (o.product || o.paintable) o.color = spec.bodyColor;
 
+  // Wide enough to cover everything on the product: a stop's zone is its footprint.
+  const trackWidth = Math.max(190, product.dims[1] + 30);
   const trackLength = exitX - entryX + product.dims[0] + 40;
   const stations: StationDefinition[] = [
     ...stopIds.map((id, i): StationDefinition => ({
@@ -223,14 +225,14 @@ export function lineCell(spec: LineSpec): CellLayout {
       name: `Stop ${i + 1}`,
       kind: 'stop',
       center: [xs[i], 0],
-      size: [product.dims[0] + 40, 190, TRACK_HEIGHT],
+      size: [product.dims[0] + 40, trackWidth, TRACK_HEIGHT],
     })),
     {
       id: 'track',
       name: 'Line',
       kind: 'conveyor',
       center: [(entryX + exitX) / 2, 0],
-      size: [trackLength, 190, TRACK_HEIGHT],
+      size: [trackLength, trackWidth, TRACK_HEIGHT],
     },
     ...racks,
   ];
