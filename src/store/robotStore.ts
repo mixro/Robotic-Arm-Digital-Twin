@@ -18,7 +18,8 @@ import type {
 } from '../simulation/motion/types';
 import type { WorkObjectSnapshot } from '../simulation/workcell/objects';
 import type { RobotDefinition } from '../types/robot';
-import type { CellLayout, WorkcellDefinition } from '../types/workcell';
+import type { ToolEffect } from '../simulation/workcell/pickPlace';
+import type { CellLayout, ToolKind, WorkcellDefinition } from '../types/workcell';
 import type { Mat4 } from '../utils/math';
 import { clearHistory, recordSample } from './motionHistory';
 
@@ -33,6 +34,9 @@ export interface RobotSummary {
   state: ControllerState;
   mode: OperatingMode;
   scenario: ScenarioSnapshot;
+  tool: ToolKind;
+  /** What the tool is doing right now (sparks, spray ...). */
+  effect: ToolEffect | null;
 }
 
 /**
@@ -103,6 +107,8 @@ const derive = () => {
       state: s.state,
       mode: s.mode,
       scenario: s.scenario,
+      tool: r.controller.tool,
+      effect: r.controller.effect,
     };
   });
   return {
@@ -193,6 +199,8 @@ export const useRobotStore = create<RobotStore>()((set, get) => ({
     cell = new Cell(layout, illustrativeArm);
     // Keep the operating mode the operator had chosen.
     cell.broadcast({ type: 'SET_MODE', mode });
+    // Activities are choreographed for full speed; the slider still slows them down.
+    if (layout.job === 'script') cell.broadcast({ type: 'SET_SPEED', value: 1 });
     active = cell.robots[0].id;
     clearHistory();
     set(derive());

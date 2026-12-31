@@ -112,10 +112,10 @@ function choosePart(c: RobotController, t: Target): WorkObjectState {
 }
 
 /** Tool yaw (robot frame) for closing the fingers across the part, the way that turns J6 least. */
-function gripYaw(localPose: Mat4): number {
+function gripYaw(localPose: Mat4, across: 'x' | 'y' = 'y'): number {
   const [x, y] = getPosition(localPose);
   const j1 = Math.atan2(y, x);
-  const part = yawOf(localPose);
+  const part = yawOf(localPose) + (across === 'x' ? Math.PI / 2 : 0);
   const turn = (yaw: number) => {
     const d = j1 - yaw;
     return Math.abs(Math.atan2(Math.sin(d), Math.cos(d)));
@@ -135,7 +135,7 @@ function planPick(c: RobotController, t: Target): ScenarioPlan {
     );
   const local = c.worldToLocal(part.pose);
   const p = up(getPosition(local) as P3, graspHeight(part.def, c.tool));
-  const yaw = gripYaw(local);
+  const yaw = gripYaw(local, part.def.gripAcross);
   const h = world.cell.approachHeightMm;
   const zone = zoneAt(world, part.pose[3], part.pose[7]);
   const name = part.def.name;

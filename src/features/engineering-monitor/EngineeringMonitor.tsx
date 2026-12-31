@@ -1,3 +1,4 @@
+import { TOOL_LABEL } from '../workcell/ActivityPanel';
 import { Card } from '../../components/ui/Panel';
 import { SINGULARITY_THRESHOLD } from '../../simulation/kinematics/ik';
 import { limitUsage } from '../../simulation/kinematics/limits';
@@ -20,6 +21,7 @@ function ControllerCard() {
   const opening = useThrottledRobot((s) => s.gripper.opening, 10);
   const target = useThrottledRobot((s) => s.gripper.target, 10);
   const stroke = useRobotStore((s) => s.definition.gripper.strokeMm);
+  const tool = useRobotStore((s) => s.robots.find((r) => r.id === s.activeRobot)!.tool);
   const payload = useRobotStore((s) => s.payload);
   const faultCount = useRobotStore((s) => s.faults.length);
   const multi = useRobotStore((s) => s.robots.length > 1);
@@ -42,7 +44,7 @@ function ControllerCard() {
         <dt>Motion state</dt>
         <dd>{STATE_LABEL[state]}</dd>
         <dt>Active tool</dt>
-        <dd>2-finger gripper</dd>
+        <dd>{TOOL_LABEL[tool]}</dd>
         <dt>Payload</dt>
         <dd>{payload ? `${payload.massKg.toFixed(2)} kg (${payload.name})` : '0.00 kg'}</dd>
         <dt>Faults</dt>
@@ -50,9 +52,15 @@ function ControllerCard() {
           {faultCount ? `${faultCount} active` : 'None'}
           {derated ? ' · derated' : ''}
         </dd>
-        <dt>Gripper</dt>
+        <dt>{tool === 'vacuum' ? 'Suction' : 'Gripper'}</dt>
         <dd>
-          {gripState} {opening.toFixed(0)} mm
+          {tool === 'gripper'
+            ? `${gripState} ${opening.toFixed(0)} mm`
+            : payload
+              ? `Holding ${payload.name.toLowerCase()}`
+              : tool === 'vacuum'
+                ? 'Off'
+                : 'Not fitted'}
         </dd>
       </dl>
     </Card>

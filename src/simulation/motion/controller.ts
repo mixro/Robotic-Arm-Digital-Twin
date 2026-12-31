@@ -1231,6 +1231,7 @@ export class RobotController {
       dims: dimsOf(o.def),
       shape: o.def.shape ?? 'box',
       marks: o.marks ?? NO_MARKS,
+      isProduct: !!o.def.product,
       massKg: o.def.massKg,
       color: o.paint ?? o.def.color,
       pose: o.heldBy === this.id ? this.heldWorldPose(o) : o.pose,

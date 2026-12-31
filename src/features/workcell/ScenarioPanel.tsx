@@ -2,6 +2,7 @@ import type { StepStatus } from '../../simulation/workcell/pickPlace';
 import { useRobotStore, useThrottledRobot } from '../../store/robotStore';
 import { useCommand } from '../../store/useCommand';
 import { fmt } from '../../utils/units';
+import { ActivityPanel } from './ActivityPanel';
 import { HandoverPanel } from './HandoverPanel';
 import { LinePanel } from './LinePanel';
 
@@ -16,6 +17,7 @@ const STATUS_LABEL: Record<StepStatus, string> = {
 /** The job of the selected cell: pick and place, the two-robot handover, or a conveyor line. */
 export function ScenarioPanel() {
   const job = useRobotStore((s) => s.layout.job);
+  if (job === 'script') return <ActivityPanel />;
   if (job === 'line') return <LinePanel />;
   return job === 'handover' ? <HandoverPanel /> : <PickPlacePanel />;
 }

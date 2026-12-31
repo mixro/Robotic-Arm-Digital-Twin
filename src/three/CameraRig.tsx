@@ -27,6 +27,8 @@ export function cellBounds(layout: CellLayout) {
   };
   for (const r of layout.robots) add(r.position[0], r.position[1], 400);
   for (const s of layout.workcell.stations) {
+    // The line runs on past the robots at both ends: frame the stops, not its full length.
+    if (layout.track && s.kind === 'conveyor') continue;
     add(s.center[0] - s.size[0] / 2, s.center[1] - s.size[1] / 2, 0);
     add(s.center[0] + s.size[0] / 2, s.center[1] + s.size[1] / 2, 0);
   }

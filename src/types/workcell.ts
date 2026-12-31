@@ -65,7 +65,13 @@ export interface WorkObjectDefinition {
   /** Station the part starts on (and returns to on a workcell reset). Fed parts have none. */
   startStation: string;
   kind?: PartKind;
-  /** Size along x, y, z in mm for parts that are not cubes. Fingers close along y. */
+  /** Axis of the part the fingers close along (default y). */
+  gripAcross?: 'x' | 'y';
+  /** Starts on top of this many equal parts. */
+  startLayer?: number;
+  /** Starts fitted to a product instead of on a station. */
+  startFitted?: { product: string; point: string };
+  /** Size along x, y, z in mm for parts that are not cubes. */
   dims?: [number, number, number];
   /** What it is, e.g. "wheel": instructions can ask for the nearest part of a type. */
   type?: string;

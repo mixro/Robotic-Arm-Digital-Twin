@@ -58,12 +58,21 @@ export function graspHeight(d: WorkObjectDefinition, tool: ToolKind = 'gripper')
   return tool === 'vacuum' ? half : half - Math.min(half, FINGER_DEPTH_MM);
 }
 
+/** Fitting of a part that is on a product from the start. */
+function startFit(cell: WorkcellDefinition, d: WorkObjectDefinition): WorkObjectState['fitted'] {
+  if (!d.startFitted) return null;
+  const product = cell.objects.find((o) => o.id === d.startFitted!.product);
+  const point = product?.product?.points[d.startFitted.point];
+  if (!point) throw new Error(`${d.id} starts on an unknown place`);
+  return { ...d.startFitted, rel: translation(...point.pos) };
+}
+
 /** Put a part back to how the cell started. */
 export function resetObject(cell: WorkcellDefinition, o: WorkObjectState): void {
   o.pose = startPose(cell, o.def);
   o.grasp = null;
   o.heldBy = null;
-  o.fitted = null;
+  o.fitted = startFit(cell, o.def);
   o.paint = undefined;
   o.marks = undefined;
   o.inspected = false;
@@ -84,6 +93,7 @@ export interface WorkObjectSnapshot {
   dims: [number, number, number];
   shape: PartShape;
   marks: ProcessMark[];
+  isProduct: boolean;
   massKg: number;
   color: number;
   pose: Mat4;
@@ -160,7 +170,9 @@ export function startPose(cell: WorkcellDefinition, obj: WorkObjectDefinition): 
   const s = cell.stations.find((st) => st.id === obj.startStation);
   if (!s) throw new Error(`Unknown station ${obj.startStation}`);
   const [dx, dy] = obj.startOffset ?? [0, 0];
-  return restingPose(cell, obj, s.center[0] + dx, s.center[1] + dy);
+  const pose = restingPose(cell, obj, s.center[0] + dx, s.center[1] + dy);
+  pose[11] += (obj.startLayer ?? 0) * dimsOf(obj)[2];
+  return pose;
 }
 
 export function createObjects(cell: WorkcellDefinition): WorkObjectState[] {
@@ -169,6 +181,7 @@ export function createObjects(cell: WorkcellDefinition): WorkObjectState[] {
     pose: startPose(cell, def),
     grasp: null,
     heldBy: null,
+    fitted: startFit(cell, def),
   }));
 }
 

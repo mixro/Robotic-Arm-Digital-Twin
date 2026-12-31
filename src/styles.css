@@ -1880,3 +1880,43 @@ main.tall-bottom.script-tab {
     width: 90px;
   }
 }
+
+/* ---- Cell picker (arms, activity) and up to ten robots in the top bar */
+.cellmenu {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+.cellmenu .cell-arms {
+  min-width: 88px;
+}
+.cellmenu .cell-activity {
+  min-width: 0;
+  max-width: 190px;
+}
+.robot-seg.many button {
+  padding-left: 7px;
+  padding-right: 8px;
+  gap: 4px;
+}
+@media (min-width: 701px) and (max-width: 1500px) {
+  .statusbar:has(.robot-seg.many) {
+    gap: 8px;
+  }
+  .statusbar:has(.robot-seg.many) .clock,
+  .statusbar:has(.robot-seg.many) .brand small {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .sm-body .cellmenu {
+    flex-direction: column;
+  }
+  .sm-body .cellmenu .cell-activity {
+    max-width: none;
+  }
+  .sm-body .robot-seg.many {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+  }
+}

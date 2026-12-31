@@ -2,7 +2,7 @@ import type { RobotDefinition } from '../../types/robot';
 import type { CellLayout } from '../../types/workcell';
 import { RobotController } from '../motion/controller';
 import type { CommandResult, ControllerEvent, RobotCommand } from '../motion/types';
-import { checkBetween, describeHit } from '../safety/collision';
+import { checkBetween, describeHit, type Body } from '../safety/collision';
 import type { WorkObjectSnapshot } from '../workcell/objects';
 import { ProductionLine, type LineSnapshot } from './line';
 import type { CompiledScript } from '../script/language';
@@ -59,6 +59,9 @@ interface JobState {
   lastCycleSeconds: number | null;
   error: string | null;
 }
+
+/** Robots further apart than two arm lengths cannot touch. */
+const NEIGHBOUR_MM = 2200;
 
 /** Each robot's own stand in the handover cell, by robot id. */
 const HOME_STAND: Record<string, string> = { A: 'stand-a', B: 'stand-b' };
@@ -364,16 +367,26 @@ export class Cell {
 
   /** Robot-to-robot collision check (each robot checks itself against the cell on its own). */
   private checkRobots(): void {
-    const moved = this.robots.filter((r) => r.controller.movedLastStep);
-    if (!moved.length) return;
+    const moved = this.robots.map((r) => r.controller.movedLastStep);
+    if (!moved.includes(true)) return;
+    // Placed once per step, and only for robots that have a neighbour within reach.
+    const bodies = new Map<CellRobot, Body[]>();
+    const bodiesOf = (r: CellRobot) => {
+      let v = bodies.get(r);
+      if (!v) bodies.set(r, (v = r.controller.worldBodies()));
+      return v;
+    };
     for (let i = 0; i < this.robots.length; i++) {
       for (let k = i + 1; k < this.robots.length; k++) {
+        if (!moved[i] && !moved[k]) continue;
         const a = this.robots[i];
         const b = this.robots[k];
-        if (!a.controller.movedLastStep && !b.controller.movedLastStep) continue;
+        const [ax, ay] = a.controller.placement.position;
+        const [bx, by] = b.controller.placement.position;
+        if (Math.hypot(ax - bx, ay - by) > NEIGHBOUR_MM) continue;
         const hit = checkBetween(
-          { name: a.name, bodies: a.controller.worldBodies() },
-          { name: b.name, bodies: b.controller.worldBodies() },
+          { name: a.name, bodies: bodiesOf(a) },
+          { name: b.name, bodies: bodiesOf(b) },
         );
         if (!hit) continue;
         const detail = `${describeHit(hit)}.`.replace(' would hit ', ' hit ');

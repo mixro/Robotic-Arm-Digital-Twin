@@ -7,6 +7,7 @@ import type { RobotDefinition } from '../types/robot';
 import { GripperFingers } from './Gripper';
 import { applyJointAngles } from './jointChain';
 import { LinkVisual } from './LinkVisual';
+import { ToolEffects, ToolVisual } from './ToolVisual';
 import { TcpMarker } from './overlays/TcpMarker';
 
 /**
@@ -27,6 +28,7 @@ export function RobotModel({
   onActivate: () => void;
 }) {
   const joints = useRef<Group[]>([]);
+  const tool = useRobotStore((s) => s.robots.find((r) => r.id === robotId)?.tool ?? 'gripper');
   const showFrames = useUiStore((s) => s.showFrames);
 
   useFrame(() => {
@@ -53,7 +55,12 @@ export function RobotModel({
         {linksAt(i)}
         {isLast && (
           <>
-            <GripperFingers def={def} robotId={robotId} active={active} />
+            {tool === 'gripper' ? (
+              <GripperFingers def={def} robotId={robotId} active={active} />
+            ) : (
+              <ToolVisual tool={tool} def={def} />
+            )}
+            <ToolEffects robotId={robotId} def={def} />
             {active && <TcpMarker offset={def.gripper.tcpOffset} />}
           </>
         )}

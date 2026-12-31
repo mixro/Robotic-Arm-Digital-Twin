@@ -196,7 +196,9 @@ export class ScriptRunner {
   /** Products wait outside the cell until the line brings them in. */
   private stageProducts(): void {
     if (!this.layout.track) return;
-    for (const o of this.world.objects) if (o.def.product) o.hidden = true;
+    for (const o of this.world.objects)
+      if (o.def.product || o.def.startFitted) o.hidden = true;
+      else o.hidden = false;
   }
 
   /** Put every part and product back where the cell started, and rewind the programs. */
@@ -600,6 +602,7 @@ export class ScriptRunner {
 
   private enter(track: TrackDefinition, p: WorkObjectState): void {
     p.hidden = false;
+    for (const o of this.world.objects) if (o.fitted?.product === p.def.id) o.hidden = false;
     this.setProductX(track, p, track.entryX);
     this.log(`${p.def.name} enters the line.`);
   }
