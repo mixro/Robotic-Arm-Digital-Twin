@@ -224,6 +224,12 @@ export function LearnPage() {
         </Chapter>
 
         <Chapter id="simulate">
+          <p>
+            The quickest way in is the <b>Simulation lab</b>: ten short experiments that load a
+            cell, tell you what to try, measure the result and check your answer.
+          </p>
+          <Go to="lab">Open the Simulation lab</Go>
+          <p>To run a cell on your own:</p>
           <ol className="steps-read">
             <li>
               In the top bar, choose the <b>number of arms</b> and an <b>activity</b>.

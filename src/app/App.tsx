@@ -18,6 +18,8 @@ const ExplorerPage = lazy(() =>
   import('../features/explorer/ExplorerPage').then((m) => ({ default: m.ExplorerPage })),
 );
 
+const LabPage = lazy(() => import('../features/lab/LabPage').then((m) => ({ default: m.LabPage })));
+
 /** The workstation, or one of the learning pages, with the menus around it. */
 export function App() {
   useHashRoute();
@@ -31,6 +33,7 @@ export function App() {
           {view === 'station' && <Workstation />}
           {view === 'learn' && <LearnPage />}
           {view === 'explorer' && <ExplorerPage />}
+          {view === 'lab' && <LabPage />}
         </Suspense>
       </div>
       <BottomNav />

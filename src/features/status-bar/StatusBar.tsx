@@ -90,8 +90,9 @@ export function StatusBar() {
   const reset = useReset();
   const menuOpen = useUiStore((s) => s.menuOpen);
   const setMenuOpen = useUiStore((s) => s.setMenuOpen);
-  // Reading pages have no running cell, so they get the plain bar.
-  const live = useUiStore((s) => s.view === 'station');
+  // Reading pages have no running cell, so they get the plain bar. The lab picks its own cell.
+  const view = useUiStore((s) => s.view);
+  const live = view === 'station' || view === 'lab';
 
   return (
     <header className={`statusbar${live ? '' : ' plain'}`}>
@@ -113,9 +114,11 @@ export function StatusBar() {
           </small>
         </div>
       </div>
-      <div className="bar-wide">
-        <CellMenu />
-      </div>
+      {view !== 'lab' && (
+        <div className="bar-wide">
+          <CellMenu />
+        </div>
+      )}
       <div className="bar-wide">
         <ModeSwitch />
       </div>
