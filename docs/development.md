@@ -52,19 +52,21 @@ npx vitest run tests/line.test.ts   # one file
 npm run test:watch
 ```
 
-| File                                              | Covers                                                           |
-| ------------------------------------------------- | ---------------------------------------------------------------- |
-| `fk.test.ts`, `fk-renderer.test.ts`               | Forward kinematics; renderer matches FK                          |
-| `limits.test.ts`                                  | Joint limits                                                     |
-| `ik.test.ts`, `cartesian.test.ts`                 | IK and Cartesian jogging                                         |
-| `trajectory.test.ts`, `motion-m3.test.ts`         | Profiles, PTP, LIN, programs                                     |
-| `controller.test.ts`                              | Modes, states, E-stop                                            |
-| `pick-place.test.ts`                              | Workcell geometry, gripping, the 10-step sequence                |
-| `safety.test.ts`                                  | Collisions and faults                                            |
-| `multi-robot.test.ts`                             | Cell, placement, zones, handover job                             |
-| `line.test.ts`                                    | Belts, feeder, sorting, 3-arm line, Stop/E-stop, program library |
-| `script.test.ts`, `script-edit.test.ts`           | Instruction language, runner, builder edits                      |
-| `activities-1.test.ts` to `activities-10.test.ts` | Every activity runs to its end with every part in place          |
+| File                                              | Covers                                                            |
+| ------------------------------------------------- | ----------------------------------------------------------------- |
+| `fk.test.ts`, `fk-renderer.test.ts`               | Forward kinematics; renderer matches FK                           |
+| `limits.test.ts`                                  | Joint limits                                                      |
+| `ik.test.ts`, `cartesian.test.ts`                 | IK and Cartesian jogging                                          |
+| `trajectory.test.ts`, `motion-m3.test.ts`         | Profiles, PTP, LIN, programs                                      |
+| `controller.test.ts`                              | Modes, states, E-stop                                             |
+| `pick-place.test.ts`                              | Workcell geometry, gripping, the 10-step sequence                 |
+| `safety.test.ts`                                  | Collisions and faults                                             |
+| `multi-robot.test.ts`                             | Cell, placement, zones, handover job                              |
+| `line.test.ts`                                    | Belts, feeder, sorting, 3-arm line, Stop/E-stop, program library  |
+| `explorer.test.ts`, `planar.test.ts`              | Parts of the System explorer, the two-joint arm of the Learn page |
+| `lab.test.ts`                                     | Every lab experiment played through from start to finish          |
+| `script.test.ts`, `script-edit.test.ts`           | Instruction language, runner, builder edits                       |
+| `activities-1.test.ts` to `activities-10.test.ts` | Every activity runs to its end with every part in place           |
 
 Many tests simulate whole cycles at 1 ms steps, so the test timeout is 30 s
 (`vite.config.ts`). The activity tests are split by number of arms so
@@ -154,6 +156,17 @@ Add the kind to `FaultKind` and its entry (code, severity, title, remedy, trigge
 description) to `FAULTS` in `src/simulation/safety/faults.ts`. If it is injectable, add it to
 `InjectableFault` and to the list in `FaultsPanel.tsx`, and handle its trigger in the
 controller's supervision step.
+
+### Add a lab experiment
+
+Add an entry to `EXPERIMENTS` in `src/features/lab/experiments.ts`: the cell, the controls, the steps
+with their `done` conditions, the result columns and one question with a single right answer. If a
+step needs something new, record it in `tracker.ts`. Then play it through in `tests/lab.test.ts`.
+
+### Add a department or part to the System explorer
+
+Model the part in `src/three/model/systems.ts` with the solid kit, and list it in
+`src/features/explorer/departments.ts` with its text and its `apart` offset.
 
 ### Replace the robot visuals with a CAD model
 

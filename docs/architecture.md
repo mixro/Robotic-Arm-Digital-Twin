@@ -226,3 +226,20 @@ treating the model as accurate.
   the store directly in `useFrame`, so React never re-renders at the simulation rate.
 - `three/CameraRig.tsx` frames every cell from its bounds (robots with their reach and all
   stations), so presets work for any layout.
+
+## Learning pages (v0.9)
+
+- `store/uiStore.ts` holds the open page (`view`) and the place on it (`section`), kept in step with
+  the address (`#lab/paths`). `features/navigation/items.tsx` is the one list behind the desktop
+  menu, the phone bar and the phone menu. The learning pages are loaded when first opened.
+- `three/model/` is a small kit for machine parts. `solid.ts` builds a part from boxes, turned
+  shapes, plates and bolts and merges them per material; results are cached. `arm.ts`, `cell.ts` and
+  `systems.ts` hold the parts themselves, and both the live cell and the explorer draw them.
+- `features/explorer/departments.ts` describes each department as data: parts, positions when taken
+  apart, motion, texts and camera. `ExplorerScene.tsx` draws any of them.
+- `features/lab/experiments.ts` describes each experiment as data: cell, controls, steps, results and
+  question. `tracker.ts` watches the robot store and records finished moves, jobs, stops and faults.
+  Moves are measured on their planned path, so results do not depend on the frame rate. `labStore.ts`
+  ticks off the steps in order.
+- `timeScale` in the robot store runs several clock advances per frame. The step stays 1 ms, so the
+  result is the same, only sooner. The lab uses it for the conveyor experiment.

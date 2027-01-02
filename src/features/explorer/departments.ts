@@ -291,8 +291,8 @@ const drive: Department = {
     'The output flange turns the next link of the arm.',
     'The encoder measures the motor angle, and the drive corrects any error.',
   ],
-  camera: { from: [320, -360, 205], look: [30, 0, 0], apart: [110, 0, 30] },
-  spread: 1.45,
+  camera: { from: [320, -360, 205], look: [30, 0, 0], apart: [165, 0, 20] },
+  spread: 1.7,
   parts: [
     {
       id: 'cover',

@@ -1,7 +1,7 @@
 # Robotic Arm Digital Twin: system documentation
 
 This folder documents the whole system: how to use it, what each scenario does, how the
-simulation works inside, and how to develop and extend it. It describes version 0.8.0.
+simulation works inside, and how to develop and extend it. It describes version 0.9.0.
 
 ![Ten arms building cars](images/car-assembly-10.png)
 
@@ -11,6 +11,7 @@ simulation works inside, and how to develop and extend it. It describes version 
 | ----------------------------------------------------- | ------------------------------------------------------------------------- |
 | [Overview](overview.md)                               | Learn what the system is, what it can do and what it is not               |
 | [Getting started](getting-started.md)                 | Install, run and open the app, then try it in five minutes                |
+| [Learning with the platform](learning.md)             | Use the Learn page, the System explorer and the ten lab experiments       |
 | [User guide](user-guide.md)                           | Learn every part of the screen: top bar, controls, 3D view, monitor, tabs |
 | [Cells and scenarios](scenarios.md)                   | Run all activities for 1 to 10 arms, from pick and place to car assembly  |
 | [Writing your own instructions](instructions.md)      | Tell the robots what to do in plain lines of text, and run it             |
