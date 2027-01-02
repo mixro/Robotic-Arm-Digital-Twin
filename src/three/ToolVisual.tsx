@@ -1,107 +1,44 @@
 import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
-import { type Group, type MeshBasicMaterial, type Points } from 'three';
+import type { Group, Mesh, MeshBasicMaterial, PointLight, Points, PointsMaterial } from 'three';
 import { useRobotStore } from '../store/robotStore';
+import { useUiStore } from '../store/uiStore';
 import type { RobotDefinition } from '../types/robot';
 import type { ToolKind } from '../types/workcell';
-
-const steel = <meshStandardMaterial color={0x9aa3ad} roughness={0.3} metalness={0.7} />;
-const dark = <meshStandardMaterial color={0x2b3038} roughness={0.5} metalness={0.2} />;
-
-/** Cylinder along the flange x axis, from x0 to x1. */
-function Tube({
-  x0,
-  x1,
-  r0,
-  r1 = r0,
-  children,
-}: {
-  x0: number;
-  x1: number;
-  r0: number;
-  r1?: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <mesh position={[(x0 + x1) / 2, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-      <cylinderGeometry args={[r1, r0, x1 - x0, 20]} />
-      {children}
-    </mesh>
-  );
-}
+import { toolSolid } from './model/arm';
+import { PickablePart } from './model/PartView';
+import { cached } from './model/solid';
 
 /**
  * Tools other than the two-finger gripper, in the flange frame (x points out of the flange).
  * Each one ends at the tool centre point, 130 mm out.
  */
-export function ToolVisual({ tool, def }: { tool: ToolKind; def: RobotDefinition }) {
-  const tcp = def.gripper.tcpOffset[0];
-  switch (tool) {
-    case 'vacuum':
-      return (
-        <group>
-          <Tube x0={84} x1={112} r0={11}>
-            {steel}
-          </Tube>
-          <Tube x0={112} x1={tcp} r0={13} r1={27}>
-            <meshStandardMaterial color={0x1f5fae} roughness={0.7} />
-          </Tube>
-        </group>
-      );
-    case 'welder':
-      return (
-        <group>
-          <Tube x0={84} x1={108} r0={12} r1={9}>
-            <meshStandardMaterial color={0xb87333} metalness={0.7} roughness={0.35} />
-          </Tube>
-          <Tube x0={108} x1={tcp} r0={8} r1={3}>
-            {steel}
-          </Tube>
-        </group>
-      );
-    case 'sprayer':
-      return (
-        <group>
-          <Tube x0={84} x1={106} r0={16}>
-            {steel}
-          </Tube>
-          <Tube x0={106} x1={118} r0={9} r1={14}>
-            {dark}
-          </Tube>
-          <mesh position={[60, 0, 44]} castShadow>
-            <cylinderGeometry args={[17, 17, 46, 20]} />
-            <meshStandardMaterial color={0xe9ecef} roughness={0.4} />
-          </mesh>
-        </group>
-      );
-    case 'screwdriver':
-      return (
-        <group>
-          <Tube x0={84} x1={104} r0={17} r1={11}>
-            <meshStandardMaterial color={0xf2b705} roughness={0.5} />
-          </Tube>
-          <Tube x0={104} x1={tcp} r0={4}>
-            {steel}
-          </Tube>
-        </group>
-      );
-    case 'camera':
-      return (
-        <group>
-          <Tube x0={84} x1={104} r0={20}>
-            {dark}
-          </Tube>
-          <Tube x0={104} x1={107} r0={15}>
-            <meshStandardMaterial color={0x4ea1ff} emissive={0x4ea1ff} emissiveIntensity={0.8} />
-          </Tube>
-        </group>
-      );
-    default:
-      return null;
-  }
+export function ToolVisual({
+  tool,
+  robotId,
+  active,
+}: {
+  tool: ToolKind;
+  robotId: string;
+  active: boolean;
+}) {
+  const selected = useUiStore((s) => active && s.selectedPart === 'gripper');
+  const selectPart = useUiStore((s) => s.selectPart);
+  return (
+    <group
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!active) useRobotStore.getState().selectRobot(robotId);
+        selectPart('gripper', null);
+      }}
+    >
+      <PickablePart model={cached(`tool:${tool}`, () => toolSolid(tool))} selected={selected} />
+    </group>
+  );
 }
 
-const SPARKS = 26;
+const SPARKS = 48;
+const PUFFS = 6;
 const SPARK_SEEDS = Float32Array.from({ length: SPARKS * 3 }, (_, i) => (i * 0.618034) % 1);
 
 /** What the tool gives off while it works: sparks, spray, a glue bead or the camera's light. */
@@ -112,11 +49,16 @@ export function ToolEffects({ robotId, def }: { robotId: string; def: RobotDefin
   const coneMaterial = useRef<MeshBasicMaterial>(null);
   const glow = useRef<Group>(null);
   const glowMaterial = useRef<MeshBasicMaterial>(null);
+  const arc = useRef<PointLight>(null);
+  const smoke = useRef<Group>(null);
+  const mist = useRef<Points>(null);
+  const tool = useRobotStore((s) => s.robots.find((r) => r.id === robotId)?.tool);
 
   useFrame(({ clock }) => {
     const effect = useRobotStore.getState().robots.find((r) => r.id === robotId)?.effect ?? null;
     if (!root.current) return;
     root.current.visible = effect !== null;
+    if (arc.current) arc.current.intensity = 0;
     if (!effect) return;
     const t = clock.elapsedTime;
     const welding = effect.kind === 'weld';
@@ -140,6 +82,33 @@ export function ToolEffects({ robotId, def }: { robotId: string; def: RobotDefin
         a.needsUpdate = true;
       }
     }
+    // The arc lights up everything around it and flickers; smoke rises from it.
+    if (arc.current && welding)
+      arc.current.intensity = 0.5 + 0.5 * Math.abs(Math.sin(t * 73) * Math.sin(t * 41));
+    if (smoke.current) {
+      smoke.current.visible = welding;
+      smoke.current.children.forEach((puff, i) => {
+        const life = (t * 0.55 + i / PUFFS) % 1;
+        puff.position.set(-30 - life * 190, 14 * Math.sin(i * 2.4 + t), 14 * Math.cos(i * 1.7 + t));
+        puff.scale.setScalar(12 + life * 46);
+        ((puff as Mesh).material as MeshBasicMaterial).opacity = 0.16 * (1 - life) * life * 4;
+      });
+    }
+    if (mist.current) {
+      const painting = effect.kind === 'paint';
+      mist.current.visible = painting;
+      if (painting) {
+        const a = mist.current.geometry.attributes.position;
+        for (let i = 0; i < SPARKS; i++) {
+          const life = (t * 3.2 + SPARK_SEEDS[i * 3]) % 1;
+          const dir = SPARK_SEEDS[i * 3 + 1] * 2 * Math.PI;
+          const r = 48 * life * Math.sqrt(SPARK_SEEDS[i * 3 + 2]);
+          a.setXYZ(i, -20 + life * 135, Math.cos(dir) * r, Math.sin(dir) * r);
+        }
+        a.needsUpdate = true;
+        (mist.current.material as PointsMaterial).color.setHex(effect.color ?? 0xffffff);
+      }
+    }
     if (cone.current && coneMaterial.current) {
       cone.current.visible = beam;
       coneMaterial.current.color.setHex(effect.color ?? 0x59d0ff);
@@ -156,25 +125,57 @@ export function ToolEffects({ robotId, def }: { robotId: string; def: RobotDefin
   });
 
   return (
-    <group ref={root} position={def.gripper.tcpOffset} visible={false}>
-      <points ref={sparks}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[new Float32Array(SPARKS * 3), 3]} />
-        </bufferGeometry>
-        <pointsMaterial color={0xffc866} size={0.007} transparent opacity={0.95} />
-      </points>
-      <group ref={glow}>
-        <mesh>
-          <sphereGeometry args={[7, 12, 12]} />
-          <meshBasicMaterial ref={glowMaterial} transparent opacity={0.9} />
-        </mesh>
-      </group>
-      <group ref={cone}>
-        {/* From the nozzle down to the work, 120 mm away. */}
-        <mesh position={[54, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <coneGeometry args={[52, 130, 28, 1, true]} />
-          <meshBasicMaterial ref={coneMaterial} transparent depthWrite={false} side={2} />
-        </mesh>
+    <group position={def.gripper.tcpOffset}>
+      {/* Always mounted for a welder: adding a light later would recompile every material. */}
+      {tool === 'welder' && (
+        <pointLight
+          ref={arc}
+          position={[-25, 0, 0]}
+          color={0xbfe0ff}
+          intensity={0}
+          distance={1.4}
+        />
+      )}
+      <group ref={root} visible={false}>
+        <points ref={sparks}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[new Float32Array(SPARKS * 3), 3]}
+            />
+          </bufferGeometry>
+          <pointsMaterial color={0xffc866} size={0.007} transparent opacity={0.95} />
+        </points>
+        <points ref={mist}>
+          <bufferGeometry>
+            <bufferAttribute
+              attach="attributes-position"
+              args={[new Float32Array(SPARKS * 3), 3]}
+            />
+          </bufferGeometry>
+          <pointsMaterial size={0.009} transparent opacity={0.55} depthWrite={false} />
+        </points>
+        <group ref={smoke}>
+          {Array.from({ length: PUFFS }, (_, i) => (
+            <mesh key={i}>
+              <icosahedronGeometry args={[1, 2]} />
+              <meshBasicMaterial color={0xb9c2cb} transparent depthWrite={false} />
+            </mesh>
+          ))}
+        </group>
+        <group ref={glow}>
+          <mesh>
+            <sphereGeometry args={[7, 12, 12]} />
+            <meshBasicMaterial ref={glowMaterial} transparent opacity={0.9} />
+          </mesh>
+        </group>
+        <group ref={cone}>
+          {/* From the nozzle down to the work, 120 mm away. */}
+          <mesh position={[54, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <coneGeometry args={[52, 130, 28, 1, true]} />
+            <meshBasicMaterial ref={coneMaterial} transparent depthWrite={false} side={2} />
+          </mesh>
+        </group>
       </group>
     </group>
   );

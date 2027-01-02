@@ -12,7 +12,7 @@ with Vite, React, TypeScript, Three.js (React Three Fiber) and Zustand.
 ## Documentation
 
 Full system documentation is in [docs/](docs/README.md): [getting started](docs/getting-started.md),
-[user guide](docs/user-guide.md), [cells and scenarios](docs/scenarios.md),
+[learning with the platform](docs/learning.md), [user guide](docs/user-guide.md), [cells and scenarios](docs/scenarios.md),
 [writing your own instructions](docs/instructions.md),
 [teaching and programs](docs/programs.md), [safety and faults](docs/safety-and-faults.md),
 [reference](docs/reference.md), [architecture](docs/architecture.md),
@@ -31,6 +31,19 @@ npm run lint
 Requires Node 20 or newer.
 
 ## What works now
+
+### v0.9: a platform for learning
+
+![Simulation lab](docs/images/lab.png)
+
+- **Side menu in groups**: Learn, Operate, Programming and Analyse
+- **Learn page**: how the system works, and how to use the platform to simulate and explore
+- **System explorer**: the whole system and six departments (arm, joint drive, gripper, controller,
+  sensors and safety, conveyor) in 3D. Take them apart, turn on X-ray and watch them work
+- **Simulation lab**: ten guided experiments on the live simulation, with measured results, CSV
+  export and a question at the end
+- **Realistic 3D**: cast and machined robot parts with motors and gears inside (X-ray), a hall with
+  fence, cabinets and stack lights, detailed machines and conveyors, and welding light and smoke
 
 ### v0.8: one to ten arms, and your own instructions
 
@@ -167,22 +180,24 @@ src/
     clock/              fixed-step (1 ms) simulation clock
   store/                Zustand stores (robot state, UI state)
   three/                scene, robot model, gripper, overlays
-  features/             status bar, control panel, engineering monitor, event log
+  features/             side menu, panels of the workstation, and the learning pages
+                        (learn, explorer, lab)
 tests/                  Vitest unit tests
 ```
 
 ## Roadmap
 
-| Milestone | Scope                                                                       | Status |
-| --------- | --------------------------------------------------------------------------- | ------ |
-| M1        | Realistic 3D robot, joint control, FK, limits, inspector, gripper           | Done   |
-| M2        | Inverse kinematics, Cartesian jog, move to pose                             | Done   |
-| M3        | Joint and linear Cartesian motion, S-curve profiles, waypoints              | Done   |
-| M4        | Pick-and-place workcell, object attachment, sequences                       | Done   |
-| M5        | Fault injection, collision checking, workspace view, motion graphs          | Done   |
-| M6        | Multiple robots in a shared cell                                            | Done   |
-| 0.7       | Conveyors, 1-arm sorting and 3-arm line, program library, top-bar Cell menu | Done   |
-| 0.8       | 1 to 10 arms with 41 activities, tools, instructions written by the user    | Done   |
+| Milestone | Scope                                                                        | Status |
+| --------- | ---------------------------------------------------------------------------- | ------ |
+| M1        | Realistic 3D robot, joint control, FK, limits, inspector, gripper            | Done   |
+| M2        | Inverse kinematics, Cartesian jog, move to pose                              | Done   |
+| M3        | Joint and linear Cartesian motion, S-curve profiles, waypoints               | Done   |
+| M4        | Pick-and-place workcell, object attachment, sequences                        | Done   |
+| M5        | Fault injection, collision checking, workspace view, motion graphs           | Done   |
+| M6        | Multiple robots in a shared cell                                             | Done   |
+| 0.7       | Conveyors, 1-arm sorting and 3-arm line, program library, top-bar Cell menu  | Done   |
+| 0.8       | 1 to 10 arms with 41 activities, tools, instructions written by the user     | Done   |
+| 0.9       | Learn page, System explorer, Simulation lab, realistic 3D, grouped side menu | Done   |
 
-The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model
-can replace `links[].visuals` later without changing the kinematics or the controller.
+The robot is modelled in code (`src/three/model/arm.ts`). A licensed or custom CAD/GLB model can
+replace it later without changing the kinematics or the controller.

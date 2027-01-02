@@ -77,6 +77,11 @@ export interface RobotStore extends ControllerSnapshot {
   selectRobot: (id: string) => void;
   /** Switch to another cell layout (robots must be stopped). */
   loadLayout: (id: string) => CommandResult;
+  /** Build a cell anew, whatever it was doing: robots at home, no faults, parts in place. */
+  freshLayout: (id: string) => CommandResult;
+  /** Simulated seconds per real second: 1, or more to get through a long run sooner. */
+  timeScale: number;
+  setTimeScale: (scale: number) => void;
   /** Called once per rendered frame with real elapsed seconds. */
   advance: (realDt: number) => void;
 }
@@ -131,6 +136,8 @@ const derive = () => {
 export const useRobotStore = create<RobotStore>()((set, get) => ({
   definition: illustrativeArm,
   layouts: CELL_LAYOUTS,
+  timeScale: 1,
+  setTimeScale: (timeScale) => set({ timeScale }),
   ...derive(),
   dispatch: (cmd) => {
     const result =
@@ -195,6 +202,11 @@ export const useRobotStore = create<RobotStore>()((set, get) => ({
     });
     if (busy || cell.busy)
       return { ok: false, reason: 'Stop the robots before changing the cell.' };
+    return get().freshLayout(id);
+  },
+  freshLayout: (id) => {
+    const layout = CELL_LAYOUTS.find((l) => l.id === id);
+    if (!layout) return { ok: false, reason: 'Unknown cell layout.' };
     const mode = cell.robots[0].controller.status().mode;
     cell = new Cell(layout, illustrativeArm);
     // Keep the operating mode the operator had chosen.
@@ -208,7 +220,8 @@ export const useRobotStore = create<RobotStore>()((set, get) => ({
   },
   advance: (realDt) => {
     const before = cell.revision;
-    clock.advance(Math.min(realDt, 0.1), (dt) => cell.tick(dt));
+    for (let i = 0; i < get().timeScale; i++)
+      clock.advance(Math.min(realDt, 0.1), (dt) => cell.tick(dt));
     if (cell.revision !== before) {
       set(derive());
       const s = get();

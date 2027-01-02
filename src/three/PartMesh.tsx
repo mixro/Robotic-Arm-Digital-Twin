@@ -153,11 +153,14 @@ export function PartMesh({
       );
     default:
       return (
-        <mesh castShadow>
-          <boxGeometry args={dims} />
-          <meshStandardMaterial color={color} roughness={0.45} metalness={0.05} />
-          <Edges color={color === 0x3aa0ff ? 0x1d4f80 : 0x2a1e1a} />
-        </mesh>
+        <RoundedBox
+          args={dims}
+          radius={Math.min(2.5, Math.min(...dims) / 4)}
+          castShadow
+          receiveShadow
+        >
+          <meshStandardMaterial color={color} roughness={0.42} metalness={0.05} />
+        </RoundedBox>
       );
   }
 }

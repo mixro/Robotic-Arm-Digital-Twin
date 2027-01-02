@@ -15,6 +15,7 @@ event log at the bottom.
 
 | Area                  | Capabilities                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Learning              | Learn page, System explorer with seven departments in 3D, Simulation lab with ten guided experiments                                       |
 | Robot                 | Six revolute joints with limits, forward kinematics, live TCP pose, joint speeds and limit use                                             |
 | Jogging               | Joint jog (step or hold), Cartesian jog in base or tool frame, move to a typed pose                                                        |
 | Motion                | PTP (joint) and LIN (straight-line) moves, S-curve or trapezoid profiles, speed override 5–100%                                            |
@@ -76,3 +77,4 @@ be tested on its own and reused elsewhere.
 | 0.7.0    | Conveyors, conveyor sorting and three-arm line, program library, top-bar Cell menu                                       |
 | 0.7.1    | Shorter top-bar subtitle                                                                                                 |
 | 0.8.0    | Cells for 1 to 10 arms with at least four activities each, six tools, products built on a line, and the Instructions tab |
+| 0.9.0    | Grouped side menu, Learn page, System explorer, Simulation lab, realistic robot and work cell                            |

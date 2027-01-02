@@ -8,29 +8,7 @@
  */
 export type Vec3 = [number, number, number];
 export type JointAxis = 'x' | 'y' | 'z';
-export type MaterialKey = 'orange' | 'graphite' | 'steel' | 'darkSteel';
 export type PartId = 'base' | 'j1' | 'j2' | 'j3' | 'j4' | 'j5' | 'j6' | 'gripper';
-
-/** A primitive shape used for the visual model (replaced by GLB meshes later). */
-export type VisualPrimitive =
-  | {
-      shape: 'box';
-      /** Size along local x, y, z in mm. */
-      size: Vec3;
-      /** Corner radius in mm (rounded box). */
-      radius?: number;
-      position?: Vec3;
-      rotation?: Vec3;
-      material: MaterialKey;
-    }
-  | {
-      shape: 'cylinder';
-      /** Top radius, bottom radius, height in mm. The cylinder runs along `axis`. */
-      size: [number, number, number];
-      axis: JointAxis;
-      position?: Vec3;
-      material: MaterialKey;
-    };
 
 /** Simplified collision shape, covered by spheres for collision checking. */
 export interface CollisionShape {
@@ -62,7 +40,6 @@ export interface LinkDefinition {
   description: string;
   /** Joint frame the link is rigidly attached to: -1 for the fixed base, 0..5 for J1..J6. */
   attachedTo: number;
-  visuals: VisualPrimitive[];
   collision: CollisionShape[];
 }
 

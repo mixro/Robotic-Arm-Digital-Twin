@@ -95,3 +95,28 @@ export const CollapseIcon = () => (
     <path d="m6 9 6 6 6-6" />
   </Icon>
 );
+export const LearnIcon = () => (
+  <Icon>
+    <path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.7 2-1.5 5-2 8.5-1.7V4.8C17 4.5 14 5 12 6.5z" />
+    <path d="M12 6.5v13.4" />
+  </Icon>
+);
+export const ExplorerIcon = () => (
+  <Icon>
+    <circle cx="12" cy="12" r="3.2" />
+    <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+    <circle cx="12" cy="12" r="6.5" />
+  </Icon>
+);
+export const LabIcon = () => (
+  <Icon>
+    <path d="M9 3h6M10 3v6.2L4.8 18a2 2 0 0 0 1.7 3h11a2 2 0 0 0 1.7-3L14 9.2V3" />
+    <path d="M7.5 15h9" />
+  </Icon>
+);
+export const SidebarIcon = () => (
+  <Icon>
+    <rect x="3.5" y="4.5" width="17" height="15" rx="2" />
+    <path d="M9 4.5v15" />
+  </Icon>
+);

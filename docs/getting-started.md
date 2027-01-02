@@ -35,6 +35,9 @@ The production build in `dist/` is a static site. It can be hosted on any static
 
 ## First five minutes
 
+New to robots? Open **Learn** in the side menu, then the **Simulation lab**
+([learning with the platform](learning.md)). To go straight to the workstation:
+
 1. **Look around.** The app opens on the two-arm Handover cell. Drag in the 3D view to orbit,
    scroll to zoom, right-drag to pan. Use **Iso**, **Front**, **Side** and **Top** to reset the
    camera.

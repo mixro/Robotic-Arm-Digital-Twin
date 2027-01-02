@@ -1,5 +1,6 @@
-import { useThree } from '@react-three/fiber';
-import { useEffect } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
+import { Vector3 } from 'three';
 import { useRobotStore } from '../store/robotStore';
 import type { CellLayout } from '../types/workcell';
 import { useUiStore, type CameraPreset } from '../store/uiStore';
@@ -54,10 +55,16 @@ export function presetFor(preset: CameraPreset, layout: CellLayout, aspect = 1) 
   return { position, target };
 }
 
+const MOVE_SECONDS = 0.9;
+
+/** Moves the camera to the chosen preset: a smooth flight, or at once for reduced motion. */
 export function CameraRig() {
   const { camera, controls, get } = useThree();
   const { preset, nonce } = useUiStore((s) => s.camera);
   const layout = useRobotStore((s) => s.layout);
+  const flight = useRef<{ from: Vector3[]; to: Vector3[]; t: number } | null>(null);
+  const first = useRef(true);
+
   useEffect(() => {
     // Read once, not followed: opening a panel must not throw away the user's own view.
     const { width, height } = get().size;
@@ -66,17 +73,43 @@ export function CameraRig() {
       layout,
       width && height ? width / height : undefined,
     );
-    camera.position.set(...position);
-    const c = controls as unknown as {
-      target: { set(x: number, y: number, z: number): void };
-      update(): void;
-    } | null;
-    if (c) {
-      c.target.set(...target);
-      c.update();
-    } else {
-      camera.lookAt(...target);
+    const c = controls as unknown as OrbitLike | null;
+    const to = [new Vector3(...position), new Vector3(...target)];
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!c || first.current || calm) {
+      camera.position.copy(to[0]);
+      if (c) {
+        first.current = false;
+        c.target.copy(to[1]);
+        c.update();
+      } else camera.lookAt(to[1]);
+      flight.current = null;
+      return;
     }
+    flight.current = { from: [camera.position.clone(), c.target.clone()], to, t: 0 };
+    // Grabbing the view ends the flight.
+    const stop = () => (flight.current = null);
+    c.addEventListener('start', stop);
+    return () => c.removeEventListener('start', stop);
   }, [camera, controls, get, preset, nonce, layout]);
+
+  useFrame((_, dt) => {
+    const f = flight.current;
+    const c = controls as unknown as OrbitLike | null;
+    if (!f || !c) return;
+    f.t = Math.min(1, f.t + Math.min(dt, 0.2) / MOVE_SECONDS);
+    const k = f.t * f.t * (3 - 2 * f.t);
+    camera.position.lerpVectors(f.from[0], f.to[0], k);
+    c.target.lerpVectors(f.from[1], f.to[1], k);
+    c.update();
+    if (f.t === 1) flight.current = null;
+  });
   return null;
+}
+
+interface OrbitLike {
+  target: Vector3;
+  update(): void;
+  addEventListener(type: 'start', fn: () => void): void;
+  removeEventListener(type: 'start', fn: () => void): void;
 }

@@ -79,8 +79,8 @@ function PanelToggles() {
   );
 }
 
-/** Always-visible switch between the one-robot and the two-robot cell. */
-export function Viewport() {
+/** The live 3D cell with its camera and display buttons. */
+export function Viewport({ panelToggles = true }: { panelToggles?: boolean }) {
   const def = useRobotStore((s) => s.definition);
   const robotCount = useRobotStore((s) => s.robots.length);
   const {
@@ -88,10 +88,12 @@ export function Viewport() {
     showFrames,
     showPath,
     showWorkspace,
+    xray,
     toggleTrace,
     toggleFrames,
     togglePath,
     toggleWorkspace,
+    toggleXray,
     setCamera,
   } = useUiStore();
   return (
@@ -106,7 +108,7 @@ export function Viewport() {
           : 'drag to orbit, click a part to inspect'}
       </div>
       <div className="vbar">
-        <PanelToggles />
+        {panelToggles && <PanelToggles />}
         <div className="tools">
           {PRESETS.map((p) => (
             <button key={p.id} className="btn" onClick={() => setCamera(p.id)}>
@@ -141,6 +143,14 @@ export function Viewport() {
             onClick={toggleWorkspace}
           >
             Workspace
+          </button>
+          <button
+            className={`btn${xray ? ' on' : ''}`}
+            aria-pressed={xray}
+            title="See the motors, gears and encoders inside the arm"
+            onClick={toggleXray}
+          >
+            X-ray
           </button>
         </div>
       </div>
