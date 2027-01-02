@@ -7,6 +7,7 @@ import type { Mat4 } from '../utils/math';
 import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
 import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET, cellBounds } from './CameraRig';
+import { Hall } from './Hall';
 import { RobotModel } from './RobotModel';
 import { StudioLight } from './StudioLight';
 import { Workcell } from './Workcell';
@@ -15,6 +16,8 @@ import { TcpTrace } from './overlays/TcpTrace';
 import { WaypointMarkers } from './overlays/WaypointMarkers';
 import { WorkspaceEnvelope } from './overlays/WorkspaceEnvelope';
 import { WorldAxes } from './overlays/WorldAxes';
+
+const BACKDROP = 0x20252b;
 
 /** Advances the simulation once per rendered frame (fixed 1 ms steps inside). */
 function SimulationDriver() {
@@ -35,8 +38,8 @@ function Environment() {
   const grid = Math.max(4, Math.ceil(reach * 2 + 1));
   return (
     <>
-      <color attach="background" args={[0x0b0d10]} />
-      <fog attach="fog" args={[0x0b0d10, 4 * k, 9 * k]} />
+      <color attach="background" args={[BACKDROP]} />
+      <fog attach="fog" args={[BACKDROP, 4.5 * k, 11 * k]} />
       <StudioLight intensity={0.5} />
       <hemisphereLight args={[0xdfe8ff, 0x20242a, 0.5]} />
       <directionalLight
@@ -55,14 +58,10 @@ function Environment() {
       />
       <directionalLight position={[-2, 1.5, -2]} intensity={0.6} color={0xffc9a0} />
       <primitive object={target} position={[cx, 0, cz]} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0, cz]} receiveShadow>
-        <planeGeometry args={[12 * k, 12 * k]} />
-        <meshStandardMaterial color={0x14171b} roughness={0.95} />
-      </mesh>
       <gridHelper
         key={grid}
-        args={[grid, grid * 10, 0x39414b, 0x22282f]}
-        position={[Math.round(cx * 10) / 10, 0.001, Math.round(cz * 10) / 10]}
+        args={[grid, grid * 10, 0x4b535b, 0x5b636b]}
+        position={[Math.round(cx * 10) / 10, 0.0012, Math.round(cz * 10) / 10]}
       />
     </>
   );
@@ -120,6 +119,7 @@ export function RobotScene() {
         {ids.map((id, i) => (
           <PlacedRobot key={id} id={id} base={bases[i]} active={id === active} />
         ))}
+        <Hall />
         <Workcell />
         <ActiveRobotOverlays />
       </group>

@@ -50,7 +50,7 @@ const SPECS: Record<Finish, Spec> = {
   red: { color: 0xc22a2a, roughness: 0.42, metalness: 0 },
   blue: { color: 0x1f5fae, roughness: 0.5, metalness: 0 },
   green: { color: 0x2f8f5b, roughness: 0.5, metalness: 0 },
-  white: { color: 0xe6e9ec, roughness: 0.45, metalness: 0 },
+  white: { color: 0xc9ced3, roughness: 0.45, metalness: 0 },
   grey: { color: 0x8d959d, roughness: 0.55, metalness: 0.1 },
   profile: { color: 0xaeb6be, roughness: 0.42, metalness: 0.75 },
   wood: { color: 0xb98550, roughness: 0.88, metalness: 0 },
