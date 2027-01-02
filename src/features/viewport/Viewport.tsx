@@ -88,10 +88,12 @@ export function Viewport() {
     showFrames,
     showPath,
     showWorkspace,
+    xray,
     toggleTrace,
     toggleFrames,
     togglePath,
     toggleWorkspace,
+    toggleXray,
     setCamera,
   } = useUiStore();
   return (
@@ -141,6 +143,14 @@ export function Viewport() {
             onClick={toggleWorkspace}
           >
             Workspace
+          </button>
+          <button
+            className={`btn${xray ? ' on' : ''}`}
+            aria-pressed={xray}
+            title="See the motors, gears and encoders inside the arm"
+            onClick={toggleXray}
+          >
+            X-ray
           </button>
         </div>
       </div>

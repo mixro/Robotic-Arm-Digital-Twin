@@ -157,8 +157,9 @@ controller's supervision step.
 
 ### Replace the robot visuals with a CAD model
 
-The model is built from primitives in `links[].visuals` of the robot definition. A GLB per link
-can replace them in `three/LinkVisual.tsx` without touching kinematics or the controller, as
+Each link is modelled in code in `three/model/arm.ts`, with the small shape kit in
+`three/model/solid.ts` (boxes, turned parts, plates, bolts, motors, cables). A GLB per link can
+replace them in `three/LinkVisual.tsx` without touching kinematics or the controller, as
 long as each link's mesh is modelled in that link's frame (translate by the joint offset, then
 rotate about the joint axis). Keep the model clearly illustrative unless you have the rights to
 a manufacturer's CAD.

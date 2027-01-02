@@ -184,5 +184,5 @@ tests/                  Vitest unit tests
 | 0.7       | Conveyors, 1-arm sorting and 3-arm line, program library, top-bar Cell menu | Done   |
 | 0.8       | 1 to 10 arms with 41 activities, tools, instructions written by the user    | Done   |
 
-The visual model is made of primitives (the hybrid approach). A licensed or custom CAD/GLB model
-can replace `links[].visuals` later without changing the kinematics or the controller.
+The robot is modelled in code (`src/three/model/arm.ts`). A licensed or custom CAD/GLB model can
+replace it later without changing the kinematics or the controller.

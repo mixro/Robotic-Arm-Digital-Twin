@@ -8,6 +8,7 @@ import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
 import { CameraRig, CAMERA_PRESETS, CAMERA_TARGET, cellBounds } from './CameraRig';
 import { RobotModel } from './RobotModel';
+import { StudioLight } from './StudioLight';
 import { Workcell } from './Workcell';
 import { PlannedPath } from './overlays/PlannedPath';
 import { TcpTrace } from './overlays/TcpTrace';
@@ -36,12 +37,13 @@ function Environment() {
     <>
       <color attach="background" args={[0x0b0d10]} />
       <fog attach="fog" args={[0x0b0d10, 4 * k, 9 * k]} />
-      <hemisphereLight args={[0xdfe8ff, 0x20242a, 0.9]} />
+      <StudioLight intensity={0.5} />
+      <hemisphereLight args={[0xdfe8ff, 0x20242a, 0.5]} />
       <directionalLight
         key={layout.id}
         position={[cx + 1.8 * k, 3 * k, cz + 1.6 * k]}
         target={target}
-        intensity={2.2}
+        intensity={1.7}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-reach}
@@ -107,7 +109,7 @@ export function RobotScene() {
   const clearSelection = useUiStore((s) => s.selectPart);
   return (
     <Canvas
-      shadows
+      shadows="percentage"
       dpr={[1, 2]}
       camera={{ fov: 38, near: 0.01, far: 50, position: CAMERA_PRESETS.iso }}
       onPointerMissed={() => clearSelection(null)}

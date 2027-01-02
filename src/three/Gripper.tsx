@@ -1,34 +1,23 @@
 import { useFrame } from '@react-three/fiber';
-import { useMemo, useRef } from 'react';
-import type { Mesh } from 'three';
+import { useRef } from 'react';
+import type { Group } from 'three';
 import { useRobotStore } from '../store/robotStore';
 import { useUiStore } from '../store/uiStore';
-import type { RobotDefinition } from '../types/robot';
-import { createMaterial, HIGHLIGHT_EMISSIVE } from './materials';
+import { finger } from './model/arm';
+import { PickablePart } from './model/PartView';
+import { cached } from './model/solid';
 
 /** Two parallel fingers driven by the gripper opening in the store. */
-export function GripperFingers({
-  def,
-  robotId,
-  active,
-}: {
-  def: RobotDefinition;
-  robotId: string;
-  active: boolean;
-}) {
-  const left = useRef<Mesh>(null);
-  const right = useRef<Mesh>(null);
-  const material = useMemo(() => createMaterial('darkSteel'), []);
+export function GripperFingers({ robotId, active }: { robotId: string; active: boolean }) {
+  const left = useRef<Group>(null);
+  const right = useRef<Group>(null);
   const selected = useUiStore((s) => active && s.selectedPart === 'gripper');
   const selectPart = useUiStore((s) => s.selectPart);
-  material.emissive.setHex(selected ? HIGHLIGHT_EMISSIVE : 0);
-  const [fx, fy, fz] = def.gripper.fingerSize;
 
   useFrame(() => {
     const r = useRobotStore.getState().robots.find((x) => x.id === robotId);
     if (!r) return;
-    const opening = r.gripperOpening;
-    const y = opening / 2 + fy / 2;
+    const y = r.gripperOpening / 2;
     if (left.current) left.current.position.y = y;
     if (right.current) right.current.position.y = -y;
   });
@@ -42,15 +31,10 @@ export function GripperFingers({
       }}
     >
       {[left, right].map((ref, i) => (
-        <mesh
-          key={i}
-          ref={ref}
-          position={[def.gripper.fingerX, 0, 0]}
-          material={material}
-          castShadow
-        >
-          <boxGeometry args={[fx, fy, fz]} />
-        </mesh>
+        // The second finger is the first one turned half a turn about the flange axis.
+        <group key={i} ref={ref} rotation={[i ? Math.PI : 0, 0, 0]}>
+          <PickablePart model={cached('finger', finger)} selected={selected} />
+        </group>
       ))}
     </group>
   );

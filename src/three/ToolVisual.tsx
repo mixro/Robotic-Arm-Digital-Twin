@@ -2,103 +2,39 @@ import { useFrame } from '@react-three/fiber';
 import { useRef } from 'react';
 import { type Group, type MeshBasicMaterial, type Points } from 'three';
 import { useRobotStore } from '../store/robotStore';
+import { useUiStore } from '../store/uiStore';
 import type { RobotDefinition } from '../types/robot';
 import type { ToolKind } from '../types/workcell';
-
-const steel = <meshStandardMaterial color={0x9aa3ad} roughness={0.3} metalness={0.7} />;
-const dark = <meshStandardMaterial color={0x2b3038} roughness={0.5} metalness={0.2} />;
-
-/** Cylinder along the flange x axis, from x0 to x1. */
-function Tube({
-  x0,
-  x1,
-  r0,
-  r1 = r0,
-  children,
-}: {
-  x0: number;
-  x1: number;
-  r0: number;
-  r1?: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <mesh position={[(x0 + x1) / 2, 0, 0]} rotation={[0, 0, -Math.PI / 2]} castShadow>
-      <cylinderGeometry args={[r1, r0, x1 - x0, 20]} />
-      {children}
-    </mesh>
-  );
-}
+import { toolSolid } from './model/arm';
+import { PickablePart } from './model/PartView';
+import { cached } from './model/solid';
 
 /**
  * Tools other than the two-finger gripper, in the flange frame (x points out of the flange).
  * Each one ends at the tool centre point, 130 mm out.
  */
-export function ToolVisual({ tool, def }: { tool: ToolKind; def: RobotDefinition }) {
-  const tcp = def.gripper.tcpOffset[0];
-  switch (tool) {
-    case 'vacuum':
-      return (
-        <group>
-          <Tube x0={84} x1={112} r0={11}>
-            {steel}
-          </Tube>
-          <Tube x0={112} x1={tcp} r0={13} r1={27}>
-            <meshStandardMaterial color={0x1f5fae} roughness={0.7} />
-          </Tube>
-        </group>
-      );
-    case 'welder':
-      return (
-        <group>
-          <Tube x0={84} x1={108} r0={12} r1={9}>
-            <meshStandardMaterial color={0xb87333} metalness={0.7} roughness={0.35} />
-          </Tube>
-          <Tube x0={108} x1={tcp} r0={8} r1={3}>
-            {steel}
-          </Tube>
-        </group>
-      );
-    case 'sprayer':
-      return (
-        <group>
-          <Tube x0={84} x1={106} r0={16}>
-            {steel}
-          </Tube>
-          <Tube x0={106} x1={118} r0={9} r1={14}>
-            {dark}
-          </Tube>
-          <mesh position={[60, 0, 44]} castShadow>
-            <cylinderGeometry args={[17, 17, 46, 20]} />
-            <meshStandardMaterial color={0xe9ecef} roughness={0.4} />
-          </mesh>
-        </group>
-      );
-    case 'screwdriver':
-      return (
-        <group>
-          <Tube x0={84} x1={104} r0={17} r1={11}>
-            <meshStandardMaterial color={0xf2b705} roughness={0.5} />
-          </Tube>
-          <Tube x0={104} x1={tcp} r0={4}>
-            {steel}
-          </Tube>
-        </group>
-      );
-    case 'camera':
-      return (
-        <group>
-          <Tube x0={84} x1={104} r0={20}>
-            {dark}
-          </Tube>
-          <Tube x0={104} x1={107} r0={15}>
-            <meshStandardMaterial color={0x4ea1ff} emissive={0x4ea1ff} emissiveIntensity={0.8} />
-          </Tube>
-        </group>
-      );
-    default:
-      return null;
-  }
+export function ToolVisual({
+  tool,
+  robotId,
+  active,
+}: {
+  tool: ToolKind;
+  robotId: string;
+  active: boolean;
+}) {
+  const selected = useUiStore((s) => active && s.selectedPart === 'gripper');
+  const selectPart = useUiStore((s) => s.selectPart);
+  return (
+    <group
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!active) useRobotStore.getState().selectRobot(robotId);
+        selectPart('gripper', null);
+      }}
+    >
+      <PickablePart model={cached(`tool:${tool}`, () => toolSolid(tool))} selected={selected} />
+    </group>
+  );
 }
 
 const SPARKS = 26;

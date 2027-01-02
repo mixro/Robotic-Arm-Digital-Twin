@@ -37,7 +37,7 @@ export const STAGES: Stage[] = [
     id: 'motor',
     name: 'Motor and gearbox',
     does: 'The motor spins fast with little force. The gearbox makes it about 100 times slower and about 100 times stronger.',
-    here: 'Simplified: you see the joint turn. Each joint has a real top speed and acceleration.',
+    here: 'Turn on X-ray in the 3D view to see them turn inside the arm.',
   },
   {
     id: 'joint',
