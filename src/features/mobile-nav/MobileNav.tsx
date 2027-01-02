@@ -1,61 +1,11 @@
-import { useEffect, useRef, type ComponentType } from 'react';
+import { useEffect, useRef } from 'react';
 import { useRobotStore } from '../../store/robotStore';
-import { useUiStore, type JobTab, type MobilePage } from '../../store/uiStore';
+import { useUiStore } from '../../store/uiStore';
 import { APP_VERSION } from '../../version';
 import { CellMenu } from '../status-bar/CellMenu';
 import { ModeSwitch, RobotSwitch, useReset } from '../status-bar/StatusBar';
-import {
-  CloseIcon,
-  CollapseIcon,
-  FaultsIcon,
-  GraphsIcon,
-  JogIcon,
-  LogIcon,
-  MonitorIcon,
-  MoreIcon,
-  ProgramIcon,
-  ScenarioIcon,
-  ScriptIcon,
-  ViewIcon,
-} from './icons';
-
-interface NavItem {
-  key: string;
-  label: string;
-  page: MobilePage;
-  /** For the job pages: which tab of the jobs panel to show. */
-  tab?: JobTab;
-  Icon: ComponentType;
-}
-
-/** Every page of the phone layout, in bottom-bar order. */
-export const NAV_ITEMS: NavItem[] = [
-  { key: 'view', label: '3D view', page: 'view', Icon: ViewIcon },
-  { key: 'controls', label: 'Jog', page: 'controls', Icon: JogIcon },
-  { key: 'pick-place', label: 'Scenario', page: 'jobs', tab: 'pick-place', Icon: ScenarioIcon },
-  { key: 'script', label: 'Instructions', page: 'jobs', tab: 'script', Icon: ScriptIcon },
-  { key: 'program', label: 'Program', page: 'jobs', tab: 'program', Icon: ProgramIcon },
-  { key: 'monitor', label: 'Monitor', page: 'monitor', Icon: MonitorIcon },
-  { key: 'graphs', label: 'Graphs', page: 'jobs', tab: 'graphs', Icon: GraphsIcon },
-  { key: 'faults', label: 'Faults', page: 'jobs', tab: 'faults', Icon: FaultsIcon },
-  { key: 'log', label: 'Log', page: 'log', Icon: LogIcon },
-];
-
-function useNav() {
-  const page = useUiStore((s) => s.mobilePage);
-  const jobTab = useUiStore((s) => s.jobTab);
-  const setPage = useUiStore((s) => s.setMobilePage);
-  const setJobTab = useUiStore((s) => s.setJobTab);
-  const faultCount = useRobotStore((s) => s.faults.length);
-  const isActive = (it: NavItem) => it.page === page && (!it.tab || it.tab === jobTab);
-  const go = (it: NavItem) => {
-    if (it.tab) setJobTab(it.tab);
-    setPage(it.page);
-  };
-  /** Bottom bar: tapping the open page again collapses it back to the full 3D view. */
-  const toggle = (it: NavItem) => (isActive(it) && it.page !== 'view' ? setPage('view') : go(it));
-  return { isActive, go, toggle, faultCount };
-}
+import { CloseIcon, CollapseIcon, MoreIcon } from '../navigation/icons';
+import { NAV_GROUPS, NAV_ITEMS, openNavItem, useNav } from '../navigation/items';
 
 /**
  * Phone-only bottom navigation: page icons scroll sideways (no visible scrollbar) while the
@@ -108,15 +58,15 @@ export function BottomNav() {
 }
 
 /**
- * Phone-only side menu (opened by More): cell, operating mode, robot, every page by name,
- * and reset. The desktop top bar shows the same controls inline.
+ * Side menu of phones and tablets (opened by More or the top-left button): every page in the
+ * same groups as the desktop side menu, then the cell, operating mode, robot and reset.
  */
 export function SideMenu() {
   const open = useUiStore((s) => s.menuOpen);
   const setOpen = useUiStore((s) => s.setMenuOpen);
   const def = useRobotStore((s) => s.definition);
   const reset = useReset();
-  const { isActive, go, faultCount } = useNav();
+  const { isActive, faultCount } = useNav();
   const closeBtn = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -162,6 +112,28 @@ export function SideMenu() {
           </button>
         </header>
         <div className="sm-body">
+          {NAV_GROUPS.map((g) => (
+            <section key={g.id}>
+              <h3>{g.label}</h3>
+              <ul className="sm-pages">
+                {g.items.map((it) => (
+                  <li key={it.key}>
+                    <button
+                      className={isActive(it) ? 'on' : ''}
+                      aria-current={isActive(it) ? 'page' : undefined}
+                      onClick={() => openNavItem(it)}
+                    >
+                      <it.Icon />
+                      {it.label}
+                      {it.key === 'faults' && faultCount > 0 && (
+                        <span className="badge">{faultCount}</span>
+                      )}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
           <section>
             <h3>Cell</h3>
             <CellMenu />
@@ -171,29 +143,6 @@ export function SideMenu() {
             <ModeSwitch />
           </section>
           <RobotSection />
-          <section>
-            <h3>Pages</h3>
-            <ul className="sm-pages">
-              {NAV_ITEMS.map((it) => (
-                <li key={it.key}>
-                  <button
-                    className={isActive(it) ? 'on' : ''}
-                    aria-current={isActive(it) ? 'page' : undefined}
-                    onClick={() => {
-                      go(it);
-                      setOpen(false);
-                    }}
-                  >
-                    <it.Icon />
-                    {it.label}
-                    {it.key === 'faults' && faultCount > 0 && (
-                      <span className="badge">{faultCount}</span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
           <section>
             <button className="btn sm-reset" onClick={reset}>
               Reset controller

@@ -8,6 +8,29 @@ export type PanelVisibility = Record<PanelId, boolean>;
 /** Phone layout: which section fills the screen under the 3D view (chosen from the bottom bar). */
 export type MobilePage = 'view' | 'controls' | 'monitor' | 'jobs' | 'log';
 
+/** Top-level page. The station is the workstation with the 3D cell and its panels. */
+export type AppView = 'station' | 'learn';
+const VIEWS: AppView[] = ['station', 'learn'];
+
+/** "#learn" or "#learn/safety": a page and an optional place on it. */
+function parseHash(): { view: AppView; section: string | null } {
+  const raw = typeof location === 'undefined' ? '' : location.hash.slice(1);
+  const [view, section] = raw.split('/');
+  return VIEWS.includes(view as AppView)
+    ? { view: view as AppView, section: section || null }
+    : { view: 'station', section: null };
+}
+
+const NAV_KEY = 'rdt.nav';
+function loadNavOpen(): boolean {
+  try {
+    const raw = localStorage.getItem(NAV_KEY);
+    return raw ? raw === 'open' : window.innerWidth >= 1400;
+  } catch {
+    return true;
+  }
+}
+
 const PANELS_KEY = 'rdt.panels';
 const ALL_SHOWN: PanelVisibility = { left: true, right: true, bottom: true };
 
@@ -36,6 +59,15 @@ export interface Toast {
 }
 
 interface UiStore {
+  view: AppView;
+  /** Chapter, department or experiment open on that page (the part after "/" in the address). */
+  section: string | null;
+  setView: (view: AppView, section?: string | null) => void;
+  /** Follow the address bar (back button, shared link). */
+  readHash: () => void;
+  /** Desktop side menu: wide with names, or a strip of icons. */
+  navOpen: boolean;
+  toggleNav: () => void;
   selectedPart: PartId | null;
   selectedJoint: number | null;
   showTrace: boolean;
@@ -69,7 +101,26 @@ interface UiStore {
 
 let toastId = 0;
 
-export const useUiStore = create<UiStore>()((set) => ({
+export const useUiStore = create<UiStore>()((set, get) => ({
+  ...parseHash(),
+  setView: (view, section = null) => {
+    if (view === get().view && section === get().section) return;
+    set({ view, section });
+    const hash = view === 'station' ? '' : `#${view}${section ? `/${section}` : ''}`;
+    if (location.hash !== hash)
+      history.pushState(null, '', hash || location.pathname + location.search);
+  },
+  readHash: () => set(parseHash()),
+  navOpen: loadNavOpen(),
+  toggleNav: () =>
+    set((s) => {
+      try {
+        localStorage.setItem(NAV_KEY, s.navOpen ? 'mini' : 'open');
+      } catch {
+        // Not remembered without storage.
+      }
+      return { navOpen: !s.navOpen };
+    }),
   selectedPart: null,
   selectedJoint: null,
   showTrace: true,
