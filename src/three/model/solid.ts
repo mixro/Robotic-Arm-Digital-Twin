@@ -226,6 +226,12 @@ export class Solid {
     return this;
   }
 
+  /** Add another part as a whole at a position. */
+  place(part: Solid, at: Vec3): this {
+    for (const [finish, list] of part.shapes) for (const g of list) this.add(finish, g, at);
+    return this;
+  }
+
   /** Merged meshes, one per finish. */
   build(): { finish: Finish; geometry: BufferGeometry }[] {
     return [...this.shapes].map(([finish, list]) => ({

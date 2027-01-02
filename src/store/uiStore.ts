@@ -9,8 +9,8 @@ export type PanelVisibility = Record<PanelId, boolean>;
 export type MobilePage = 'view' | 'controls' | 'monitor' | 'jobs' | 'log';
 
 /** Top-level page. The station is the workstation with the 3D cell and its panels. */
-export type AppView = 'station' | 'learn';
-const VIEWS: AppView[] = ['station', 'learn'];
+export type AppView = 'station' | 'learn' | 'explorer';
+const VIEWS: AppView[] = ['station', 'learn', 'explorer'];
 
 /** "#learn" or "#learn/safety": a page and an optional place on it. */
 function parseHash(): { view: AppView; section: string | null } {

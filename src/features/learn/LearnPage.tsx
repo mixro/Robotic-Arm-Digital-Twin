@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { illustrativeArm as def } from '../../data/robots/illustrative-6axis';
 import { useUiStore } from '../../store/uiStore';
+import { ExplorerIcon } from '../navigation/icons';
 import { navItem, openNavItem } from '../navigation/items';
 import { AXES, GLOSSARY, STAGES } from './content';
 import { PlanarDemo } from './PlanarDemo';
@@ -26,6 +27,17 @@ function Go({ to, children }: { to: string; children: ReactNode }) {
   return (
     <button className="btn go" onClick={() => openNavItem(it)}>
       <it.Icon />
+      {children}
+    </button>
+  );
+}
+
+/** Button that opens one department of the System explorer. */
+function GoDepartment({ id, children }: { id: string; children: ReactNode }) {
+  const setView = useUiStore((s) => s.setView);
+  return (
+    <button className="btn go" onClick={() => setView('explorer', id)}>
+      <ExplorerIcon />
       {children}
     </button>
   );
@@ -103,6 +115,7 @@ export function LearnPage() {
             The arm here carries {def.payloadKg} kg and reaches {def.reachMm} mm from its shoulder
             to its wrist.
           </p>
+          <Go to="explorer">See the whole system in 3D</Go>
         </Chapter>
 
         <Chapter id="chain">
@@ -110,6 +123,7 @@ export function LearnPage() {
             Every movement passes through the same seven stages. Select one to see what it does.
           </p>
           <Stages />
+          <GoDepartment id="drive">Look inside a joint drive</GoDepartment>
         </Chapter>
 
         <Chapter id="axes">
@@ -235,6 +249,10 @@ export function LearnPage() {
 
         <Chapter id="explore">
           <ul>
+            <li>
+              Open the <b>System explorer</b> and choose a department. Slide <b>Take apart</b> to
+              separate its parts, and select one to read what it does.
+            </li>
             <li>Drag to look around, scroll or pinch to zoom, and use Iso, Front, Side and Top.</li>
             <li>Select any part of the arm. The Monitor explains what it is for.</li>
             <li>
@@ -246,7 +264,10 @@ export function LearnPage() {
               limits.
             </li>
           </ul>
-          <Go to="view">Open the 3D view</Go>
+          <div className="row">
+            <Go to="explorer">Open the System explorer</Go>
+            <Go to="view">Open the 3D view</Go>
+          </div>
         </Chapter>
 
         <Chapter id="limits">

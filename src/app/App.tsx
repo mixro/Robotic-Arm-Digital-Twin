@@ -14,6 +14,10 @@ const LearnPage = lazy(() =>
   import('../features/learn/LearnPage').then((m) => ({ default: m.LearnPage })),
 );
 
+const ExplorerPage = lazy(() =>
+  import('../features/explorer/ExplorerPage').then((m) => ({ default: m.ExplorerPage })),
+);
+
 /** The workstation, or one of the learning pages, with the menus around it. */
 export function App() {
   useHashRoute();
@@ -26,6 +30,7 @@ export function App() {
         <Suspense fallback={<main className="page">Loading…</main>}>
           {view === 'station' && <Workstation />}
           {view === 'learn' && <LearnPage />}
+          {view === 'explorer' && <ExplorerPage />}
         </Suspense>
       </div>
       <BottomNav />

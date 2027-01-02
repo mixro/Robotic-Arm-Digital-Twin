@@ -2,6 +2,7 @@ import { useEffect, type ComponentType } from 'react';
 import { useRobotStore } from '../../store/robotStore';
 import { useUiStore, type AppView, type JobTab, type MobilePage } from '../../store/uiStore';
 import {
+  ExplorerIcon,
   FaultsIcon,
   GraphsIcon,
   JogIcon,
@@ -45,6 +46,13 @@ export const NAV_GROUPS: NavGroup[] = [
         hint: 'How the system works and how to use this platform',
         view: 'learn',
         Icon: LearnIcon,
+      },
+      {
+        key: 'explorer',
+        label: 'System explorer',
+        hint: 'Every department of the system, taken apart in 3D',
+        view: 'explorer',
+        Icon: ExplorerIcon,
       },
     ],
   },
